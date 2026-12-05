@@ -514,7 +514,7 @@
     "examples:deep-links": "bun scripts/example.ts deep-links",
     "examples:storage-drivers": "bun scripts/example.ts storage-drivers",
     "examples:react-embed": "bun scripts/example.ts react-embed",
-    "release": "changelogen --release --push",
+    "release": "changelogen --release --push --no-open --no-github",
     "examples:webhooks-bridge": "bun scripts/example.ts webhooks-bridge"
   },
   "dependencies": {
