@@ -370,6 +370,50 @@ describe("redirect handler", () => {
     expect(clicks(events)[0]?.visitor).toBeUndefined();
   });
 
+  test("socket IP: ctx.ip when no forwarding header is set, through privacy.ip", async () => {
+    const direct = (headers: Record<string, string> = {}) =>
+      new Request("https://sho.rt/s", {
+        headers: { "user-agent": USER_AGENTS.iphone, ...headers },
+      });
+    const full = createTestLinks({ redirect: { privacy: { ip: "full", salt: "s" } } });
+    await full.core.createLink({ url: "https://example.com", slug: "s" });
+    await full.redirects.fetch(direct(), { ip: "::ffff:198.51.100.7" }); // normalized
+    await full.redirects.fetch(direct({ "x-forwarded-for": "203.0.113.50" }), {
+      ip: "198.51.100.7", // a forwarding header wins
+    });
+    const waited: Promise<unknown>[] = [];
+    await full.redirects.fetch(direct(), {
+      ip: "198.51.100.8",
+      waitUntil: (p) => void waited.push(p),
+    });
+    await full.redirects.fetch(direct()); // no socket, no header
+    await Promise.all(waited);
+    await full.flush();
+    expect(clicks(full.events).map((c) => c.ip)).toEqual([
+      "198.51.100.7",
+      "203.0.113.50",
+      "198.51.100.8",
+      undefined,
+    ]);
+
+    // Default privacy drops it (it only feeds the daily visitor hash); truncate truncates.
+    const dropped = createTestLinks({ redirect: { privacy: { salt: "s" } } });
+    await dropped.core.createLink({ url: "https://example.com", slug: "s" });
+    await dropped.redirects.fetch(direct(), { ip: "198.51.100.7" });
+    await dropped.redirects.fetch(direct());
+    await dropped.flush();
+    const [withSocket, without] = clicks(dropped.events);
+    expect(withSocket?.ip).toBeUndefined();
+    expect(withSocket?.visitor).toMatch(/^[0-9a-f]{24}$/);
+    expect(without?.visitor).toBeUndefined();
+
+    const truncated = createTestLinks({ redirect: { privacy: { ip: "truncate" } } });
+    await truncated.core.createLink({ url: "https://example.com", slug: "s" });
+    await truncated.redirects.fetch(direct(), { ip: "198.51.100.7" });
+    await truncated.flush();
+    expect(clicks(truncated.events)[0]?.ip).toBe("198.51.100.0");
+  });
+
   test("never throws: storage failures degrade to fall-through / last known good", async () => {
     const { core, storage, redirects } = createTestLinks({
       redirect: { resolver: { ttlMs: 1, negativeTtlMs: 1 }, onError: () => {} },

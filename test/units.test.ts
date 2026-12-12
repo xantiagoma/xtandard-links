@@ -210,6 +210,10 @@ describe("geo and privacy", () => {
     expect(clientIp(req({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "1.1.1.1" }))).toBe("2.2.2.2");
     expect(clientIp(req({ "cf-connecting-ip": " 4.4.4.4 " }))).toBe("4.4.4.4");
     expect(clientIp(req({}))).toBeUndefined();
+    // The socket address when no forwarding header is set (normalized); a header wins.
+    expect(clientIp(req({}), "::ffff:198.51.100.7")).toBe("198.51.100.7");
+    expect(clientIp(req({}), "2001:DB8::1")).toBe("2001:db8::1");
+    expect(clientIp(req({ "x-forwarded-for": "1.1.1.1" }), "198.51.100.7")).toBe("1.1.1.1");
   });
 
   test("visitor hash is daily and tenant-scoped", async () => {

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Behaviour change: the socket IP on direct Bun / Node deploys
+
+- **The redirect handler falls back to the socket address when no forwarding header is set.** Every
+  `linksRedirect` passes the connection's peer address to the handler as `ctx.ip` (Bun's
+  `server.requestIP`, Elysia's `server`, Hono's `c.env` on Bun / `@hono/node-server` / Deno,
+  Express's `req.ip`), and so does `xtandard-links serve` / the Docker image (the kit's
+  `startServer` `info.ip`). The default `getIp` reads the forwarding headers first, as before, then
+  that address (IPv4-mapped addresses normalized). `RedirectContext` gains `ip`, `getIp` gets the
+  socket address as a second argument, and `clientIp(request, socketIp?)` takes it too.
+- **It goes through `privacy.ip` like any client IP** before anything is stored: `drop` (the
+  default) stores nothing, `truncate` / `hash` / `full` store what they always did. Workers and
+  Next.js middleware have no socket and are unchanged.
+
+### Migration
+
+- **Direct Bun / Node deploys (no proxy setting `X-Forwarded-For` / `X-Real-IP` / …)** now have a
+  client IP where they had none. With the default privacy settings no IP is stored, but clicks gain
+  a daily `visitor` hash, A/B variants become sticky per visitor instead of random per click,
+  [deferred deep links](docs/DEEP_LINKS.md) can match by fingerprint, and a custom `GeoResolver`
+  (an IP database lookup) receives the address. With `privacy.ip` set to
+  `truncate`, `hash` or `full`, clicks now carry that value. Nothing to do unless you want the old
+  behaviour: pass `getIp: (request) => clientIp(request)` (headers only).
+- **Directly exposed servers** (no proxy in front): forwarding headers are client-controlled. Use
+  the socket address alone with `getIp: (_request, socketIp) => socketIp`.
+- Custom `getIp` functions keep working; they receive the socket address as an optional second
+  argument.
+
 ### Fixed
 
 - **`privacy.ip: "truncate"` on compressed IPv6.** The truncation dropped the `::` gap, so

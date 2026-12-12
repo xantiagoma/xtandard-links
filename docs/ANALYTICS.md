@@ -137,8 +137,18 @@ createRedirectHandler({
 ```
 
 The client IP comes from `CF-Connecting-IP`, `True-Client-IP`, `X-Real-IP`, `Fly-Client-IP`, then
-the first `X-Forwarded-For` entry. Those headers are only trustworthy behind a proxy that sets them;
-otherwise pass `getIp` (for example from your server's socket address).
+the first `X-Forwarded-For` entry. When none of them is set, it is the **socket address** the
+adapter passes as `ctx.ip`: Bun's `server.requestIP`, Express's `req.ip`, `@hono/node-server` or
+Deno's remote address, and the standalone server (`xtandard-links serve`, Docker). IPv4-mapped
+addresses are normalized (`::ffff:1.2.3.4` → `1.2.3.4`). Workers and Next.js middleware have no
+socket, so there it is headers only. Calling the handler yourself, pass it:
+`redirects.handle(request, { ip })`.
+
+Whatever its source, the IP goes through [`privacy.ip`](#privacy) before anything is stored (by
+default it is dropped and only feeds the daily visitor hash). The headers are only trustworthy
+behind a proxy that sets them: anyone can send `X-Forwarded-For` to a server facing the internet
+directly. There, pass `getIp`, for example `getIp: (_request, socketIp) => socketIp` to use the
+socket address alone.
 
 ### Referrer, language, QR, UTM
 

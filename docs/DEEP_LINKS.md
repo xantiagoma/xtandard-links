@@ -145,7 +145,8 @@ What makes the probabilistic match work, and what breaks it:
   `salt` it is random per process, so the claim must hit the very process that served the click.
   Set `privacy: { salt }` on every redirect handler ([Analytics](ANALYTICS.md#privacy)).
 - **A client IP.** Behind a proxy, make sure `getIp` sees the visitor's address (the default reads
-  `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-For`, …). No IP, no fingerprint.
+  `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-For`, …, then the socket address the adapter
+  passes). No IP, no fingerprint.
 - **The platform must match.** The click came from a mobile browser (`ios` / `android`); send the
   same value as `platform` from the app.
 - **Same network.** Switching from Wi-Fi to cellular between tap and first open changes the IP.

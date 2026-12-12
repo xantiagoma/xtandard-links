@@ -23,6 +23,7 @@ import {
   type StorageRegistry,
   type StorageRole,
 } from "@xtandard/kit/cli";
+import type { ConnectionInfo } from "@xtandard/kit/adapters/node";
 import { LINKS_ACTIONS, type LinksAction } from "./authorization/contract.ts";
 import { createLinksCore, publicLink, type ImportConflictPolicy, type LinksCore } from "./core.ts";
 import { DEFAULT_TENANT, type Link } from "./schema.ts";
@@ -125,7 +126,7 @@ async function buildAuth() {
   });
 }
 
-type FetchHandler = (request: Request) => Response | Promise<Response>;
+type FetchHandler = (request: Request, info?: ConnectionInfo) => Response | Promise<Response>;
 
 type Flags = Record<string, string | boolean>;
 
@@ -676,7 +677,7 @@ async function serve(flags: Flags): Promise<number> {
 
   const inPanel = (pathname: string) =>
     basePath !== "" && (pathname === basePath || pathname.startsWith(`${basePath}/`));
-  const handler: FetchHandler = async (request) => {
+  const handler: FetchHandler = async (request, info) => {
     const url = new URL(request.url);
     if (url.pathname === "/healthcheck") {
       return new Response(JSON.stringify({ status: "ok", title, version: VERSION }), {
@@ -684,14 +685,17 @@ async function serve(flags: Flags): Promise<number> {
       });
     }
     if (inPanel(url.pathname)) return panel.fetch(request);
-    const response = await redirects.handle(request);
+    // `info.ip` is the socket address (kit `startServer`): the client IP when no
+    // forwarding header is set, stored only as `privacy.ip` allows.
+    const ctx = info?.ip ? { ip: info.ip } : undefined;
+    const response = await redirects.handle(request, ctx);
     if (response) return response;
     // Panel at the root: everything that is not a short link is the panel.
     if (basePath === "") return panel.fetch(request);
     if (url.pathname === "/") {
       return new Response(null, { status: 302, headers: { location: `${basePath}/` } });
     }
-    return redirects.fetch(request);
+    return redirects.fetch(request, ctx);
   };
 
   out(`[xtandard/links] storage: ${await describeStorage()}\n`);

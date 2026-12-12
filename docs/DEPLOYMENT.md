@@ -265,7 +265,8 @@ ClickHouse) over KV rollups when clicks are written from many short-lived isolat
 - [ ] A storage with compare-and-swap when more than one process writes.
 - [ ] `privacy.salt` (`VISITOR_SALT` for the standalone server) set to the same secret on every
       redirect instance.
-- [ ] `getIp` trusts only headers your proxy sets ([Analytics](ANALYTICS.md#geo)).
+- [ ] `getIp` trusts only headers your proxy sets; facing the internet directly, use the socket
+      address alone: `getIp: (_request, socketIp) => socketIp` ([Analytics](ANALYTICS.md#geo)).
 - [ ] `portal.secret` / `VIEWER_SECRET` set if you embed the widget; rotate it to revoke tokens.
 - [ ] A schedule for `core.prune()` (and `analytics.prune()` with KV rollups).
 - [ ] Graceful shutdown flushes the ingestor and counters (`handler.close()`).

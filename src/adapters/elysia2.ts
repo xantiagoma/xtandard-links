@@ -25,6 +25,7 @@
  * @module
  */
 
+import { bunConnectionInfo } from "@xtandard/kit/adapters/bun";
 import { Elysia, t } from "elysia";
 import type { RedirectHandler } from "../redirect.ts";
 import {
@@ -177,8 +178,9 @@ function linksElysiaRoutes(options: LinksElysiaOptions) {
  */
 export function linksRedirect(options: LinksRedirectInput) {
   const handler: RedirectHandler = toRedirectHandler(options);
-  const plugin = new Elysia().onRequest(async ({ request }) => {
-    const response = await handler.handle(request);
+  const plugin = new Elysia().onRequest(async ({ request, server }) => {
+    // Bun's `server.requestIP` gives the socket address for clicks with no forwarding header.
+    const response = await handler.handle(request, bunConnectionInfo(request, server));
     if (response) return response;
   });
   return Object.assign(plugin, { handler });

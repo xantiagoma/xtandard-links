@@ -19,6 +19,7 @@
  * @module
  */
 
+import { bunConnectionInfo } from "@xtandard/kit/adapters/bun";
 import type { RedirectContext, RedirectHandler } from "../redirect.ts";
 import {
   createFetchHandler,
@@ -65,9 +66,11 @@ export function linksRedirect(options: BunLinksRedirectOptions): BunLinksRedirec
     handler,
     handle: (request, ctx) => handler.handle(request, ctx),
     async fetch(request, server) {
-      const response = await handler.handle(request);
+      // The socket address (`server.requestIP`) for clicks with no forwarding header.
+      const ctx = bunConnectionInfo(request, server);
+      const response = await handler.handle(request, ctx);
       if (response) return response;
-      return fallback ? fallback(request, server) : handler.fetch(request);
+      return fallback ? fallback(request, server) : handler.fetch(request, ctx);
     },
   };
 }

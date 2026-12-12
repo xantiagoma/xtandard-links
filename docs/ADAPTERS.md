@@ -22,6 +22,12 @@ a redirect. So the redirect middleware can sit in front of your own routes on a 
 dedicated short domain set `notFoundUrl`, or use `fetch`, which renders the built-in 404 page.
 Routing the panel first (as below) is still the cheapest order.
 
+**The client IP.** Each `linksRedirect` passes the connection's socket address to the redirect
+handler (`ctx.ip`): Bun's `server.requestIP`, Elysia's `server`, Hono's `c.env` (Bun,
+`@hono/node-server`, Deno) and Express's `req.ip`. It is used when no forwarding header is set, and
+always goes through `privacy.ip` (dropped by default). Workers and Next.js middleware have no socket:
+there the IP comes from headers only ([Analytics](ANALYTICS.md#geo)).
+
 ## Bun
 
 ```ts
