@@ -40,7 +40,8 @@ Every resource carries the `tenant` it belongs to, so a provider can answer per-
 just per-verb ones. Two routes adapt to per-tenant policies:
 
 - `GET /api/tenants` asks about `tenant: "*"` first; if that is denied it lists only the tenants the
-  principal may read (403 when none).
+  principal may read, and answers `403` when none is visible, including when there are no tenants
+  at all (as every other xtandard panel does), so the status doesn't depend on what is stored.
 - `PUT /api/domains/:hostname` moving a domain to another tenant also needs `domain:update` on the
   target tenant.
 
