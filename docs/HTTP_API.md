@@ -14,8 +14,9 @@ OpenAPI 3.1 document at `GET /api/openapi.json` (also `panel.openapi()`).
   object is a `400`.
 - **Links in responses** never contain the password hash: `password` is replaced by
   `hasPassword: boolean`. Each also carries `shortUrl`, its public short URL
-  (`https://{domain}{redirectBasePath}/{slug}`, honouring the panel's `redirectBasePath`). Lists
-  also carry `clicks` (approximate, non-bot).
+  (`https://{domain}{prefix}/{slug}`: the domain's own `basePath`, else the shared
+  `shortUrlBasePath`; see [Short URL shapes](SHORT_URLS.md)). Lists also carry `clicks`
+  (approximate, non-bot).
 - **Dates** are ISO-8601 strings (UTC).
 - **Errors** are `{ error: string, code?: string, action?: string, errors?: { path, message }[] }`:
 
@@ -40,15 +41,18 @@ OpenAPI 3.1 document at `GET /api/openapi.json` (also `panel.openapi()`).
 
 ### `GET /config` (also `/api/config`)
 
-Bootstrap for the SPA. Never rejects; reflects the presented credentials. `redirectBasePath` is the
-redirect handler's path prefix as configured on the panel (`""` when links are served at the root);
-the UI uses it to build short URLs.
+Bootstrap for the SPA. Never rejects; reflects the presented credentials. `shortUrlBasePath` is the
+shared short-link prefix (`""` when links are served at the root): the core's
+`shortUrls.basePath`, or the panel's `shortUrlBasePath` override. The UI uses it for short URLs it
+builds itself (drafts); links carry their own `shortUrl`. `redirectBasePath` is its deprecated old
+name, with the same value.
 
 ```json
 {
   "title": "@xtandard/links",
   "logoUrl": "/logo.svg",
   "basePath": "/links",
+  "shortUrlBasePath": "/l",
   "redirectBasePath": "/l",
   "readonly": false,
   "authenticated": true,
@@ -90,13 +94,16 @@ their first link.
 
 ## Domains
 
-| Route                           | Action          | Notes                                                                   |
-| ------------------------------- | --------------- | ----------------------------------------------------------------------- |
-| `GET /api/domains?tenant=`      | `domain:read`   | All domains, or (with `tenant`) shared + that tenant's own; by hostname |
-| `POST /api/domains`             | `domain:create` | Body `Domain` → 201; 409 if registered                                  |
-| `GET /api/domains/:hostname`    | `domain:read`   | 404 if unknown                                                          |
-| `PUT /api/domains/:hostname`    | `domain:update` | Partial `Domain`; `null` clears a field; `hostname` is ignored          |
-| `DELETE /api/domains/:hostname` | `domain:delete` | 409 while it has links unless `?force=true` (deletes them) → `{ ok }`   |
+| Route                        | Action          | Notes                                                                   |
+| ---------------------------- | --------------- | ----------------------------------------------------------------------- |
+| `GET /api/domains?tenant=`   | `domain:read`   | All domains, or (with `tenant`) shared + that tenant's own; by hostname |
+| `POST /api/domains`          | `domain:create` | Body `Domain` → 201; 409 if registered                                  |
+| `GET /api/domains/:hostname` | `domain:read`   | 404 if unknown                                                          |
+| `PUT /api/domains/:hostname` | `domain:update` | Partial `Domain`; `null` clears a field; `hostname` is ignored          |
+
+A domain's `basePath` (`"/go"`; `""` = the root; unset = the shared prefix) is the prefix its links
+are served under, by the redirect handler and in every `shortUrl`.
+| `DELETE /api/domains/:hostname` | `domain:delete` | 409 while it has links unless `?force=true` (deletes them) → `{ ok }` |
 
 ```ts
 Domain = {
@@ -165,7 +172,8 @@ field that is set, `tags`, `rules` (with generated `id`s), `hasPassword`, `short
 
 **QR code:** `qr.svg?size=256&margin=2&fg=000000&bg=ffffff&ecc=M&download=1` — encodes the short URL
 with `?qr=1` (so scans are recorded as `qr: true` and match `qr` rule conditions). `fg`/`bg` take hex
-(with or without `#`), a colour name, `rgb()`/`hsl()`, or `bg=transparent`. `download=1` adds
+(with or without `#`), a colour name, `rgb()`/`hsl()`, or `bg=transparent`. `base=/l` encodes that
+prefix instead of the link's own (the dashboard's `shortUrlBase` override). `download=1` adds
 `content-disposition: attachment`. Use it as an `<img src>` (cookie/basic auth) or fetch it as a
 blob (bearer tokens).
 

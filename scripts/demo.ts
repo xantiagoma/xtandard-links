@@ -20,7 +20,7 @@ import { createDemoApp, PANEL_BASE } from "./demo-app.ts";
 
 const PORT = Number(process.env.PORT ?? 7790);
 const started = Date.now();
-const app = await createDemoApp({ title: "Acme Links" });
+const app = await createDemoApp({ title: "Acme Links", origin: `http://localhost:${PORT}` });
 const server = Bun.serve({ port: PORT, fetch: (request) => app.fetch(request) });
 
 const base = `http://localhost:${server.port}`;

@@ -20,6 +20,7 @@ import {
 } from "@xtandard/kit/util";
 import * as v from "valibot";
 import { DEFAULT_RESERVED_SLUGS, slugProblem } from "./slug.ts";
+import { isValidBasePath } from "./short-urls.ts";
 
 export { assertValid, ValidationError, type ValidationIssue, type ValidationResult };
 
@@ -245,6 +246,7 @@ export function validateLinkInput(
 const domainSchema = v.strictObject({
   hostname: v.string(),
   tenant: v.optional(v.nullable(v.string())),
+  basePath: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(128)))),
   rootUrl: v.optional(v.nullable(v.string())),
   notFoundUrl: v.optional(v.nullable(v.string())),
   caseSensitive: v.optional(v.boolean()),
@@ -296,6 +298,12 @@ export function validateDomainInput(
     errors.push({ path: `${base}.hostname`, message: "must be a hostname (no scheme or port)" });
   }
   if (d.tenant) errors.push(...validateKeySegment(d.tenant, `${base}.tenant`));
+  if (typeof d.basePath === "string" && !isValidBasePath(d.basePath)) {
+    errors.push({
+      path: `${base}.basePath`,
+      message: 'must be a path prefix such as "/l" (letters, digits, - _ . ~ and /)',
+    });
+  }
   for (const field of ["rootUrl", "notFoundUrl"] as const) {
     const value = d[field];
     if (value) errors.push(...validateDestinationUrl(value, `${base}.${field}`));

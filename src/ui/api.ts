@@ -125,6 +125,8 @@ export interface QrOptions {
   fg?: string;
   bg?: string;
   ecc?: "L" | "M" | "Q" | "H";
+  /** Short-link prefix to encode instead of the server's (the embed's `shortUrlBase`). */
+  base?: string;
 }
 
 /** The link's QR code as SVG markup (fetched, so viewer tokens apply). */

@@ -8,7 +8,19 @@ let dir: string;
 let out: string[];
 let err: string[];
 
-const ENV = ["STORAGE_DRIVER", "STORAGE_FILE_DIR", "DEFAULT_DOMAIN", "TENANT", "AUTH_MODE", "PORT"];
+const ENV = [
+  "STORAGE_DRIVER",
+  "STORAGE_FILE_DIR",
+  "DEFAULT_DOMAIN",
+  "TENANT",
+  "AUTH_MODE",
+  "PORT",
+  "SHORT_URL_BASE_PATH",
+  "REDIRECT_BASE_PATH",
+  "DOMAINS",
+  "SHORT_URL_PROTOCOL",
+  "SHORT_URL_ORIGIN",
+];
 const saved: Record<string, string | undefined> = {};
 
 // The `memory` driver is one store per process, so commands share state across
@@ -119,6 +131,52 @@ describe("links", () => {
   test("errors from the core become exit 1 with a message", async () => {
     expect(await run(["links", "create", "--url", "javascript:alert(1)", "-t", "t2"])).toBe(1);
     expect(err.join("")).toContain("Error:");
+  });
+});
+
+describe("short-URL shape from the environment", () => {
+  // Own storage: these register domains (another shared default) the shared memory store keeps.
+  beforeEach(() => {
+    process.env.STORAGE_DRIVER = "file";
+    process.env.STORAGE_FILE_DIR = dir;
+  });
+
+  test("SHORT_URL_BASE_PATH, DOMAINS and SHORT_URL_PROTOCOL shape printed URLs", async () => {
+    process.env.SHORT_URL_BASE_PATH = "/l";
+    process.env.DOMAINS = "promo.sho.rt";
+    process.env.SHORT_URL_PROTOCOL = "http";
+    const create = (slug: string, extra: string[] = []) =>
+      run([
+        "links",
+        "create",
+        "--url",
+        "https://example.com",
+        "--slug",
+        slug,
+        "-t",
+        "su1",
+        ...extra,
+      ]);
+    expect(await create("a")).toBe(0);
+    expect(await create("b", ["--domain", "promo.sho.rt"])).toBe(0);
+    expect(stdout()).toContain("http://sho.rt/l/a");
+    expect(stdout()).toContain("http://promo.sho.rt/l/b");
+  });
+
+  test("REDIRECT_BASE_PATH is still honoured; localhost carries the port", async () => {
+    process.env.REDIRECT_BASE_PATH = "/go";
+    process.env.DEFAULT_DOMAIN = "localhost";
+    process.env.PORT = "4321";
+    expect(
+      await run(["links", "create", "--url", "https://example.com", "--slug", "c", "-t", "su2"]),
+    ).toBe(0);
+    expect(stdout()).toContain("http://localhost:4321/go/c");
+  });
+
+  test("a bad SHORT_URL_PROTOCOL is an error", async () => {
+    process.env.SHORT_URL_PROTOCOL = "ftp";
+    expect(await run(["links", "list", "-t", "su3"])).toBe(1);
+    expect(err.join("")).toContain("SHORT_URL_PROTOCOL");
   });
 });
 

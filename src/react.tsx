@@ -93,11 +93,11 @@ export interface LinksDashboardProps extends EmbedBaseProps {
    */
   initialTenant?: string;
   /**
-   * Path prefix short links are served under, e.g. `"/l"` (your
-   * `createRedirectHandler({ basePath })`). The dashboard displays, copies and
-   * shares `https://{domain}/l/{slug}`. Defaults to the server's
-   * `linksPanel({ redirectBasePath })` (reported by `/config` and on each
-   * link as `shortUrl`); set it when the panel server doesn't know it.
+   * Short-link path prefix, e.g. `"/l"`: the dashboard displays, copies,
+   * shares and QR-encodes `https://{domain}/l/{slug}`, overriding every
+   * domain's prefix. Default: the server's — the core's `shortUrls` (each
+   * link's `shortUrl` and `/config`'s `shortUrlBasePath`). Set it only when the
+   * panel server doesn't know the prefix.
    */
   shortUrlBase?: string;
 }

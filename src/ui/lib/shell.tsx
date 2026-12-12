@@ -34,32 +34,95 @@ export interface Shell {
   go: (path: string) => void;
   /**
    * A link's public short URL, for display, copy and share: the embed's
-   * `shortUrlBase` when set, else the server's `link.shortUrl`, else built
-   * from `config.redirectBasePath`. Works for drafts and events too.
+   * `shortUrlBase` when set, else the server's `link.shortUrl`, else built from
+   * `link.basePath` (a draft's domain prefix) or the config's shared prefix.
+   * Works for drafts and events too.
    */
-  shortUrl: (link: { domain: string; slug: string; shortUrl?: string }) => string;
-  /** The effective redirect path prefix (`"/l"`, or `""`), for `domain{base}/slug` labels. */
-  redirectBase: string;
+  shortUrl: (link: ShortUrlSource) => string;
+  /** The path prefix of a link's short URL (`"/l"`, or `""`), for `host{prefix}/slug` labels. */
+  prefixOf: (link: ShortUrlSource) => string;
+  /**
+   * The host of a link's short URL, for labels: the link's domain, or the host of
+   * the server's `shortUrl` when an origin override changes it (`localhost:3000`).
+   */
+  hostOf: (link: ShortUrlSource) => string;
+  /** The embed's `shortUrlBase` (normalized) when set, so server-built QR codes match it. */
+  shortUrlBase?: string;
 }
 
-/** The effective redirect path prefix: the embed's override, else the server's. */
-export function redirectBaseOf(
-  config: Pick<LinksConfig, "redirectBasePath">,
-  shortUrlBase?: string,
+/** What the short-URL helpers need: a link, a draft or an event. */
+export interface ShortUrlSource {
+  domain: string;
+  slug: string;
+  /** The server-built short URL (API links). */
+  shortUrl?: string;
+  /** The link's domain prefix, when known (drafts: from the selected domain record). */
+  basePath?: string;
+}
+
+const normalizePrefix = (path: string | undefined) => {
+  const trimmed = (path ?? "").replace(/^\/+|\/+$/g, "");
+  return trimmed ? `/${trimmed}` : "";
+};
+
+/** The config's shared short-link prefix (`shortUrlBasePath`, or the older `redirectBasePath`). */
+export function configPrefix(
+  config: Pick<LinksConfig, "shortUrlBasePath" | "redirectBasePath">,
 ): string {
-  const base = (shortUrlBase ?? config.redirectBasePath ?? "").replace(/^\/+|\/+$/g, "");
-  return base ? `/${base}` : "";
+  return normalizePrefix(config.shortUrlBasePath ?? config.redirectBasePath);
+}
+
+/** The prefix inside a server-built short URL (`https://go.acme.com/l/x` → `"/l"`), if it parses. */
+function prefixInUrl(link: ShortUrlSource & { shortUrl: string }): string | undefined {
+  try {
+    const path = new URL(link.shortUrl).pathname;
+    const tail = `/${link.slug
+      .split("/")
+      .map((s) => encodeURIComponent(s))
+      .join("/")}`;
+    return path.endsWith(tail) ? path.slice(0, -tail.length) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The shell's {@link Shell.hostOf} for an optional embed override. */
+export function hostResolver(shortUrlBase?: string): Shell["hostOf"] {
+  return (link) => {
+    if (shortUrlBase !== undefined || !link.shortUrl) return link.domain;
+    try {
+      return new URL(link.shortUrl).host || link.domain;
+    } catch {
+      return link.domain;
+    }
+  };
+}
+
+/** The shell's {@link Shell.prefixOf} for a config and an optional embed override. */
+export function prefixResolver(
+  config: Pick<LinksConfig, "shortUrlBasePath" | "redirectBasePath">,
+  shortUrlBase?: string,
+): Shell["prefixOf"] {
+  return (link) => {
+    if (shortUrlBase !== undefined) return normalizePrefix(shortUrlBase);
+    const fromUrl = link.shortUrl ? prefixInUrl({ ...link, shortUrl: link.shortUrl }) : undefined;
+    return (
+      fromUrl ??
+      (link.basePath !== undefined ? normalizePrefix(link.basePath) : configPrefix(config))
+    );
+  };
 }
 
 /** The shell's {@link Shell.shortUrl} for a config and an optional embed override. */
 export function shortUrlResolver(
-  config: Pick<LinksConfig, "redirectBasePath">,
+  config: Pick<LinksConfig, "shortUrlBasePath" | "redirectBasePath">,
   shortUrlBase?: string,
 ): Shell["shortUrl"] {
   return (link) =>
     shortUrlBase !== undefined
       ? buildShortUrl(link, shortUrlBase)
-      : (link.shortUrl ?? buildShortUrl(link, config.redirectBasePath ?? ""));
+      : (link.shortUrl ??
+        buildShortUrl(link, link.basePath !== undefined ? link.basePath : configPrefix(config)));
 }
 
 /** Permission check shared by the shell and tests. */

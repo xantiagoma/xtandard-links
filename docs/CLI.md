@@ -45,7 +45,7 @@ xtandard-links serve [--port 3000] [--base-path /links] [--domain localhost]
 The admin panel at `--base-path` (`BASE_PATH`, default `/links`; `/` redirects there) and the
 redirect handler on every other path, on one port, under Bun (`bunx`) or Node (`npx`).
 `--domain` (`DEFAULT_DOMAIN`, default `localhost`) is registered as the shared default domain.
-Authentication, viewer tokens, `READONLY`, `TITLE`, `LOGO_URL`, `REDIRECT_BASE_PATH` and
+Authentication, viewer tokens, `READONLY`, `TITLE`, `LOGO_URL`, `SHORT_URL_BASE_PATH` ([Short URL shapes](SHORT_URLS.md)) and
 `VISITOR_SALT` (the shared visitor-hash salt: set it when running several instances) come from the
 environment ([Deployment](DEPLOYMENT.md#standalone-cli-and-docker)); with `AUTH_MODE=none` (the
 default) it prints a warning: do not expose that publicly. `GET /healthcheck` answers

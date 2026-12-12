@@ -46,7 +46,7 @@ const STATUS_TONE: Record<string, Tone> = {
 const DEFAULT_DOMAIN = "__default";
 
 export function ImportView() {
-  const { tenant, can, redirectBase } = useShell();
+  const { tenant, can, prefixOf, hostOf } = useShell();
   const toast = useToast();
   const qc = useQueryClient();
   const [csv, setCsv] = React.useState("");
@@ -333,9 +333,9 @@ export function ImportView() {
                       </td>
                       <td className="px-3 py-2 font-mono text-[12px]">
                         {r.link ? (
-                          `${r.link.domain}${redirectBase}/${r.link.slug}`
+                          `${hostOf(r.link)}${prefixOf(r.link)}/${r.link.slug}`
                         ) : r.input?.slug ? (
-                          `${r.input.domain ? `${r.input.domain}${redirectBase}/` : ""}${r.input.slug}`
+                          `${r.input.domain ? `${r.input.domain}${prefixOf({ domain: r.input.domain, slug: r.input.slug ?? "" })}/` : ""}${r.input.slug}`
                         ) : r.input ? (
                           <span className="text-muted-foreground">generated</span>
                         ) : (

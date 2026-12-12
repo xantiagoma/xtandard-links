@@ -110,6 +110,11 @@ const schemas = {
     properties: {
       hostname: str,
       tenant: { type: "string", description: "Owning tenant; unset = shared by every tenant." },
+      basePath: {
+        type: "string",
+        description:
+          'Path prefix links on this domain are served under (`"/l"`; `""` = root). Unset = the shared `shortUrlBasePath`.',
+      },
       rootUrl: str,
       notFoundUrl: str,
       caseSensitive: bool,
@@ -167,7 +172,7 @@ const schemas = {
       shortUrl: {
         type: "string",
         description:
-          "The public short URL (`https://{domain}{redirectBasePath}/{slug}`), honouring the panel's `redirectBasePath`.",
+          "The public short URL (`https://{domain}{prefix}/{slug}`): the prefix is the domain's own `basePath`, else the shared `shortUrlBasePath`.",
       },
       clicks: { type: "integer", description: "Approximate non-bot click count." },
       createdAt: date,
@@ -330,10 +335,15 @@ const schemas = {
       title: str,
       logoUrl: str,
       basePath: str,
-      redirectBasePath: {
+      shortUrlBasePath: {
         type: "string",
         description:
-          'The redirect handler\'s path prefix (`"/l"`), `""` when links are served at the root.',
+          'The shared short-link path prefix (`"/l"`), `""` when links are served at the root. A domain\'s own `basePath` overrides it.',
+      },
+      redirectBasePath: {
+        type: "string",
+        deprecated: true,
+        description: "Same as `shortUrlBasePath` (its old name).",
       },
       readonly: bool,
       authenticated: bool,

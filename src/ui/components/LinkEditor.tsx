@@ -186,8 +186,16 @@ export function LinkEditor({
     { value: "advanced", label: "Advanced" },
   ];
 
+  const draftDomainBase = domains.find((d) => d.hostname === draft.domain)?.basePath;
   const previewShort = draft.domain
-    ? displayUrl(shortUrl({ domain: draft.domain, slug: draft.slug.trim() || "…" }))
+    ? displayUrl(
+        shortUrl({
+          domain: draft.domain,
+          slug: draft.slug.trim() || "…",
+          // The selected domain's own prefix, when it sets one.
+          ...(draftDomainBase !== undefined ? { basePath: draftDomainBase } : {}),
+        }),
+      )
     : draft.slug.trim() || "generated on save";
 
   return (

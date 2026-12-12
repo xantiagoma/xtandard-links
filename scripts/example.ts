@@ -69,6 +69,12 @@ const EXAMPLES: Record<string, ExampleConfig> = {
     run: ["bun", "run", "start"],
     note: "click → lead → sale attribution, then analytics",
   },
+  "short-urls": {
+    dir: "examples/short-urls",
+    kind: "script",
+    run: ["bun", "run", "start"],
+    note: "every short-URL shape: shown URL → 302",
+  },
   "deep-links": {
     dir: "examples/deep-links",
     kind: "script",

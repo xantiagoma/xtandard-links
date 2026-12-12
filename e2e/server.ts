@@ -11,7 +11,10 @@
 import { createDemoApp } from "../scripts/demo-app.ts";
 
 const PORT = Number(process.env.PORT ?? 3311);
-const app = await createDemoApp({ title: "@xtandard/links e2e" });
+const app = await createDemoApp({
+  title: "@xtandard/links e2e",
+  origin: `http://localhost:${PORT}`,
+});
 
 Bun.serve({ port: PORT, fetch: (request) => app.fetch(request) });
 

@@ -146,7 +146,7 @@ function HostTile({ url }: { url: string }) {
 }
 
 export function LinksView() {
-  const { tenant, can, go, viewer, shortUrl, redirectBase } = useShell();
+  const { tenant, can, go, viewer, shortUrl, prefixOf, hostOf } = useShell();
   const toast = useToast();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -398,8 +398,8 @@ export function LinksView() {
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-1">
                             <span className="truncate font-mono text-[13px] font-medium text-foreground">
-                              {link.domain}
-                              {redirectBase}/<span className="text-accent">{link.slug}</span>
+                              {hostOf(link)}
+                              {prefixOf(link)}/<span className="text-accent">{link.slug}</span>
                             </span>
                             <CopyButton
                               text={shortUrl(link)}

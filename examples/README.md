@@ -9,6 +9,7 @@ Each example is a standalone mini-project — copy it out, `bun install`, run.
 | [`express/`](./express)                       | Panel + redirect middleware before `express.json()`; a signup route that tracks a lead.              |
 | [`bun/`](./bun)                               | `Bun.serve`, no framework: path routing, a targeting rule, `fallback` to your app.                   |
 | [`conversions/`](./conversions)               | Script: click → `trackLead` → `trackSale` (idempotent) → clicks, leads and revenue.                  |
+| [`short-urls/`](./short-urls)                 | Script: every short-URL shape (prefix, short domain, per-domain/tenant prefixes, proxy, dev) → 302.  |
 | [`deep-links/`](./deep-links)                 | Script: AASA / assetlinks, App Store / Play Store fallbacks, the deferred-claim round trip.          |
 | [`storage-drivers/`](./storage-drivers)       | Script: the same create → click → rollup loop on every storage backend.                              |
 | [`webhooks-bridge/`](./webhooks-bridge)       | Script: `bridges/webhooks` + `bridges/audit` turning link activity into events.                      |

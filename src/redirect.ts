@@ -52,6 +52,7 @@ import { sha256Hex, verifyPassword } from "./password.ts";
 import { createResolver, type Resolver, type ResolverOptions } from "./resolver.ts";
 import { evaluateRules, parseAcceptLanguage, type VisitorContext } from "./rules.ts";
 import type { ClickEvent, Domain, GeoInfo, Link } from "./schema.ts";
+import { basePathFor, normalizeBasePath, noteShortUrlBasePath } from "./short-urls.ts";
 
 /** Per-request runtime context (edge runtimes). */
 export interface RedirectContext {
@@ -80,13 +81,26 @@ export interface RedirectHandlerOptions {
   storage?: LinksCoreOptions["storage"];
   /** Analytics sink, when no `core` is given (default: KV rollups). */
   analytics?: AnalyticsSink;
-  /** Shared default domain, when no `core` is given. */
+  /**
+   * The domain links are looked up on when the request host is not a registered
+   * domain (only under a prefix). Default: the core's `shortUrls.defaultDomain`.
+   */
   defaultDomain?: string;
   /**
-   * Serve path-prefixed links (`acme.com/l/{slug}`) on any host. Links are looked
-   * up on the request host when it is a registered domain, else on `defaultDomain`.
+   * Path prefix to serve links under (`acme.com/l/{slug}`). Default: the core's
+   * `shortUrls.basePath`, so set it once on `createLinksCore({ shortUrls })`; pass
+   * it here only to override (`""` = root). A domain's own `basePath` wins for
+   * that domain. Links are looked up on the request host when it is a registered
+   * domain, else (only under a prefix) on the default domain.
    */
   basePath?: string;
+  /**
+   * Honour `X-Forwarded-Prefix` from a proxy that strips a path prefix before
+   * forwarding (Traefik `StripPrefix`, nginx `proxy_pass …/`): the prefix is put
+   * back in front of the request path before matching. Default `false`; enable
+   * it only behind a proxy that sets or overwrites the header.
+   */
+  trustForwardedPrefix?: boolean;
   /** Resolver options, or a prebuilt resolver. */
   resolver?: ResolverOptions | Resolver;
   /** Ingestor options, a prebuilt ingestor, or `false` to record nothing. */
@@ -202,6 +216,11 @@ function defaultPage(p: RedirectPage): Response {
 
 const PASSWORD_COOKIE = "xl_pw_";
 
+/** Whether the visitor's connection is HTTPS (the URL's scheme, or a proxy's `X-Forwarded-Proto`). */
+const isHttps = (request: Request, url: URL) =>
+  url.protocol === "https:" ||
+  request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "https";
+
 /** Path (on a short domain, under `basePath`) of the deferred deep-link claim endpoint. */
 export const DEFERRED_CLAIM_PATH = "/_links/deferred/claim";
 
@@ -246,6 +265,7 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
         })(),
       ...(options.analytics ? { analytics: options.analytics } : {}),
       ...(options.defaultDomain ? { defaultDomain: options.defaultDomain } : {}),
+      ...(options.basePath !== undefined ? { shortUrls: { basePath: options.basePath } } : {}),
     });
   const onError =
     options.onError ?? ((e: unknown) => console.warn("[@xtandard/links] redirect:", e));
@@ -284,8 +304,14 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
   const clickIdParam = options.conversions?.param ?? "xl_id";
   const conversionsEverywhere = options.conversions?.enabled ?? false;
   const cacheControl = options.cacheControl ?? "private, no-store";
-  const basePath = options.basePath ? `/${options.basePath.replace(/^\/+|\/+$/g, "")}` : "";
-  const defaultDomain = options.defaultDomain?.toLowerCase();
+  // The shared prefix: this handler's override, else the core's `shortUrls.basePath`.
+  const basePath =
+    options.basePath !== undefined ? normalizeBasePath(options.basePath) : core.shortUrls.basePath;
+  const defaultDomain = options.defaultDomain?.toLowerCase() ?? core.shortUrls.defaultDomain;
+  const trustForwardedPrefix = options.trustForwardedPrefix ?? false;
+  noteShortUrlBasePath(core, "redirect", basePath);
+  /** The prefix links on `domain` are served under (its own, else the shared one). */
+  const prefixOf = (domain: Domain | null) => basePathFor({ basePath }, domain);
 
   const render = async (p: RedirectPage, request: Request): Promise<Response> => {
     if (options.renderPage) {
@@ -384,26 +410,47 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
       const method = request.method.toUpperCase();
       if (method !== "GET" && method !== "HEAD" && method !== "POST") return null;
       const url = new URL(request.url);
-      let pathname = url.pathname;
-      if (basePath) {
-        if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) return null;
-        pathname = pathname.slice(basePath.length) || "/";
-      }
+      // The public path: a stripping proxy's `X-Forwarded-Prefix` goes back in front (opt-in).
+      const forwarded = trustForwardedPrefix
+        ? normalizeBasePath(request.headers.get("x-forwarded-prefix")?.split(",")[0])
+        : "";
+      const publicPath = forwarded + url.pathname;
       const host = getHost(request);
       const domain: Domain | null = await resolver.domain(host);
+
+      // Deep-link association files live at the root of a registered domain, whatever its prefix.
+      if (domain && url.pathname.startsWith("/.well-known/") && method !== "POST") {
+        const file = wellKnownResponse(domain, url.pathname);
+        if (file) return file;
+      }
+
+      // Which domain and prefix: the request host's when it is registered; otherwise the
+      // default domain's, but only under a prefix (`acme.com/l/x` served on any host).
+      let lookupDomain = domain;
+      let prefix: string;
+      if (domain) {
+        prefix = prefixOf(domain);
+      } else {
+        if (!defaultDomain) return null; // not one of our hosts
+        lookupDomain = await resolver.domain(defaultDomain);
+        prefix = prefixOf(lookupDomain);
+        if (!prefix) return null; // not one of our hosts
+      }
+      const lookupHost = lookupDomain?.hostname ?? defaultDomain ?? host;
+      let pathname = publicPath;
+      if (prefix) {
+        if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return null;
+        pathname = pathname.slice(prefix.length) || "/";
+      }
 
       if (pathname.startsWith("/.well-known/")) {
         if (method === "POST" || !domain) return null;
         return wellKnownResponse(domain, pathname);
       }
 
-      const lookupHost = domain?.hostname ?? (basePath ? defaultDomain : undefined);
-      if (!lookupHost) return null; // not one of our hosts
-
       if (pathname === DEFERRED_CLAIM_PATH) {
         return method === "POST" ? claimDeferred(request, ctx?.ip) : null;
       }
-      const lookupDomain = domain ?? (lookupHost ? await resolver.domain(lookupHost) : null);
 
       let slug: string;
       try {
@@ -452,8 +499,8 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
             return new Response(null, {
               status: 303,
               headers: {
-                location: url.pathname + url.search,
-                "set-cookie": `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600${url.protocol === "https:" ? "; Secure" : ""}`,
+                location: publicPath + url.search,
+                "set-cookie": `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600${isHttps(request, url) ? "; Secure" : ""}`,
                 "cache-control": "private, no-store",
               },
             });
