@@ -4,6 +4,9 @@ import {
   defineActions,
   type AuditActionSpecs,
   type AuditCore,
+  type AuditRecorderLike,
+  type JsonObject,
+  type RecordInput,
 } from "@xtandard/audit";
 import { createMemoryStorage as createAuditMemoryStorage } from "@xtandard/audit/storage/memory";
 import * as v from "valibot";
@@ -12,7 +15,9 @@ import {
   auditBridge,
   LINKS_AUDIT_ACTIONS,
   linksAuditActions,
+  type AuditJsonObject,
   type AuditRecorder,
+  type AuditRecordInput,
   type LinksAuditAction,
 } from "../src/bridges/audit.ts";
 import { createTestLinks } from "../src/testing.ts";
@@ -56,6 +61,12 @@ async function emitEverything(recorder: AuditRecorder, prefix?: string) {
 LINKS_AUDIT_ACTIONS satisfies AuditActionSpecs;
 linksAuditActions("links.") satisfies AuditActionSpecs;
 null as unknown as AuditCore satisfies AuditRecorder;
+// The structural shapes line up with audit 0.3.1's shared ones, both ways.
+null as unknown as AuditRecorderLike satisfies AuditRecorder;
+null as unknown as AuditRecorder satisfies AuditRecorderLike;
+null as unknown as JsonObject satisfies AuditJsonObject;
+null as unknown as AuditJsonObject satisfies JsonObject;
+null as unknown as RecordInput satisfies AuditRecordInput;
 
 describe("audit bridge action catalog", () => {
   test("every action the bridge emits is in LINKS_AUDIT_ACTIONS, and every entry is emitted", async () => {
