@@ -34,9 +34,24 @@ import type { AfterEvent, LinksHooks } from "../hooks/contract.ts";
 import type { Actor, JsonObject } from "../schema.ts";
 
 /**
+ * A JSON value as `@xtandard/audit` types it (object keys may be `undefined`).
+ * Structurally the same as audit's `JsonValue`; no import, no dependency.
+ */
+export type AuditJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | AuditJsonValue[]
+  | { [key: string]: AuditJsonValue | undefined };
+
+/** A JSON object as `@xtandard/audit` types it (its `JsonObject`). */
+export type AuditJsonObject = { [key: string]: AuditJsonValue | undefined };
+
+/**
  * What the bridge passes to {@link AuditRecorder.record}. `tenant` is always
- * set; it is optional here, and `metadata` is `unknown`, only so a core typed
- * with `defineActions` (`AuditCore<typeof actions>`) is accepted as is.
+ * set; it is optional here only so a core typed with `defineActions`
+ * (`AuditCore<typeof actions>`) is accepted as is.
  */
 export interface AuditRecordInput {
   tenant?: string;
@@ -44,13 +59,23 @@ export interface AuditRecordInput {
   occurredAt?: string | Date;
   actor?: { id: string; type?: string; name?: string; email?: string };
   targets?: { type: string; id: string; name?: string }[];
-  metadata?: unknown;
+  metadata?: AuditJsonObject;
 }
 
-/** The slice of `@xtandard/audit`'s core this bridge needs. */
+/**
+ * The slice of `@xtandard/audit` this bridge needs: an `AuditCore` (typed or
+ * not), whose `record` returns a promise, or a buffered `createRecorder`,
+ * whose `record` returns `void` and throws synchronously on invalid input.
+ * Either way, failures go to `onError`.
+ */
 export interface AuditRecorder {
-  record(input: AuditRecordInput): Promise<unknown>;
+  record(input: AuditRecordInput): unknown;
 }
+
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  (typeof value === "object" || typeof value === "function") &&
+  value !== null &&
+  typeof (value as { then?: unknown }).then === "function";
 
 /** Every action this bridge records (without the `prefix`). */
 export type LinksAuditAction = AfterEvent["type"];
@@ -156,11 +181,12 @@ export function auditBridge(options: AuditBridgeOptions): LinksHooks {
   const record = async (input: AuditRecordInput & { tenant: string; metadata?: JsonObject }) => {
     try {
       const { actor, ...rest } = input;
-      await options.audit.record({
+      const result = options.audit.record({
         ...rest,
         action: `${prefix}${input.action}`,
         ...(actor ? { actor } : {}),
       });
+      if (isThenable(result)) await result;
     } catch (error) {
       onError(error);
     }
