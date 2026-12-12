@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.4.1
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.0...v0.4.1)
+
+A patch release: the audit bridge takes `@xtandard/audit`'s buffered recorder as is, and the
+`/elysia2` entry shares its declarations with the root entry (`@xtandard/kit` 0.1.5).
+
+### Fixed
+
+- **`auditBridge` accepts a buffered `createRecorder(core)`** (and any sync or async recorder):
+  `AuditRecorder.record` now returns `unknown`, and the bridge awaits the result only when it is a
+  promise. A recorder that throws synchronously (audit's recorder does, on invalid input) still
+  goes to `onError`. Before, the recorder's `record(): void` was a type error and apps needed an
+  adapter.
+- **`AuditRecordInput.metadata` is a JSON object** (`AuditJsonObject`, the same shape as
+  `@xtandard/audit`'s `JsonObject`) instead of `unknown`. `AuditRecorder` and `AuditJsonObject`
+  match audit 0.3.1's shared `AuditRecorderLike` and `JsonObject` (checked both ways in CI); the
+  bridge still has no dependency on audit.
+- **`@xtandard/links/elysia2` re-exports the root entry's declarations** instead of carrying its
+  own copy of every shared module (`@xtandard/kit` 0.1.5's `fix-elysia2-types`). A new consumer
+  type test passes a core and a redirect handler created from the root entry into `linksElysia`,
+  `linksRedirect` and `linksPanel`, against the built `dist/`.
+
+### Changed
+
+- `@xtandard/kit` `^0.1.5`.
+
 ## v0.4.0
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.3.0...v0.4.0)
