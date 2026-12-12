@@ -202,6 +202,9 @@ describe("geo and privacy", () => {
     expect(truncateIp("2001:db8::1")).toBe("2001:db8:0::"); // was "2001:db8:1::"
     expect(truncateIp("::ffff:192.0.2.128")).toBe("::ffff:192.0.2.0");
     expect(truncateIp("203.0.113.42")).toBe("203.0.113.0");
+    // Fails closed (kit 0.1.4): anything that is not an address is never stored.
+    expect(truncateIp("garbage")).toBeUndefined();
+    expect(truncateIp("fe80::1%eth0")).toBe("fe80:0:0::");
   });
 
   test("clientIp reads the forwarding headers (links' behaviour)", () => {
