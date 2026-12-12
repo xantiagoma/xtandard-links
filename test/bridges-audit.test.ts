@@ -1,4 +1,9 @@
-import { createAuditCore, defineActions } from "@xtandard/audit";
+import {
+  createAuditCore,
+  defineActions,
+  type AuditActionSpecs,
+  type AuditCore,
+} from "@xtandard/audit";
 import { createMemoryStorage as createAuditMemoryStorage } from "@xtandard/audit/storage/memory";
 import { describe, expect, test } from "vitest";
 import {
@@ -43,6 +48,12 @@ async function emitEverything(recorder: AuditRecorder, prefix?: string) {
   await core.deleteTenant("acme");
   return errors;
 }
+
+// Compile-time: the bridge stays dependency-free, so check here that its catalog is the shared
+// @xtandard/audit bridge-catalog type and that a typed core is a valid recorder.
+LINKS_AUDIT_ACTIONS satisfies AuditActionSpecs;
+linksAuditActions("links.") satisfies AuditActionSpecs;
+null as unknown as AuditCore satisfies AuditRecorder;
 
 describe("audit bridge action catalog", () => {
   test("every action the bridge emits is in LINKS_AUDIT_ACTIONS, and every entry is emitted", async () => {
