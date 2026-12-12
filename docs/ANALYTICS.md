@@ -76,6 +76,16 @@ The redirect handler's `bots` option sets the policy:
 
 Bots are still redirected either way: a crawler following your link gets where it is going.
 
+> [!WARNING]
+> **A request with no user agent, or one that isn't a browser's, is a bot.** That includes a plain
+> `fetch` / `new Request(url)` (no `User-Agent`), `curl`, HTTP libraries and most e2e or load-test
+> clients. With `bots: "drop"` their clicks are silently not recorded: no event reaches the sink or
+> the `onClick` tap, nothing is counted, and no attribution ref is created. With `"flag"` they are
+> recorded with `bot: true` but count as `botClicks`, not `clicks`, and never start a conversion
+> flow. In tests and synthetic traffic, send a browser `User-Agent` (the testing helpers'
+> `clickRequest()` does by default; see [Testing](TESTING.md)). The first such drop logs a one-time
+> `console.warn` hint naming the user agent.
+
 ### Device, OS and browser
 
 The built-in parser (`parseUserAgent`) returns families, not versions: enough for analytics and
@@ -199,7 +209,9 @@ redirected normally and not recorded at all.
 
 ## The click tap
 
-`onClick(event, link)` on the redirect handler observes every recorded click, fire-and-forget:
+`onClick(event, link)` on the redirect handler observes every recorded click (not bot clicks with
+`bots: "drop"`, and a request with no or a non-browser user agent is a bot; see
+[Bots](#bots-and-link-previews)), fire-and-forget:
 errors go to `onError`, and it can never slow or fail a redirect. Use it for live counters, a
 webhook per click (`@xtandard/links/bridges/webhooks`, see [Hooks](HOOKS.md)) or a second pipeline.
 
@@ -438,3 +450,7 @@ Implement `ingest` and `query` (plus `events` / `deleteLink` / `close` if you ca
 semantics of `aggregateEvents` in `src/analytics/contract.ts`, the reference implementation, and
 run `runAnalyticsContractTests` from `test/analytics-contract.ts` against it
 ([Testing](TESTING.md)).
+
+When you test a sink end to end through the redirect handler, send a browser `User-Agent`: a request
+without one is a bot, so with `bots: "drop"` it never reaches the sink, and with `"flag"` it lands as
+a `botClicks` event rather than a `clicks` one ([Bots](#bots-and-link-previews)).

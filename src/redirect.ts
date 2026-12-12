@@ -20,7 +20,7 @@
  */
 
 import type { AnalyticsSink } from "./analytics/contract.ts";
-import { isPreviewBot } from "./clicks/bots.ts";
+import { isBot, isPreviewBot } from "./clicks/bots.ts";
 import { clientIp, edgeHeadersGeo, type GeoResolver } from "./clicks/geo.ts";
 import {
   createClickIngestor,
@@ -104,7 +104,13 @@ export interface RedirectHandlerOptions {
   /** Request host. Default: `X-Forwarded-Host`, then the URL host. */
   getHost?: (request: Request) => string;
   privacy?: PrivacyOptions;
-  /** `"flag"` (default) records bot clicks with `bot: true`; `"drop"` records nothing. */
+  /**
+   * `"flag"` (default) records bot clicks with `bot: true`; `"drop"` records
+   * nothing. A request with a missing or non-browser user agent (plain
+   * `fetch`, `curl`, an HTTP library, a test client) counts as a bot, so with
+   * `"drop"` its clicks are not recorded; the first such drop logs a one-time
+   * `console.warn` hint.
+   */
   bots?: "flag" | "drop";
   /** Conversion tracking: `enabled` turns it on for every link; `param` names the click-id parameter. */
   conversions?: { enabled?: boolean; param?: string };
@@ -264,6 +270,17 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
         .toLowerCase());
   const privacy = options.privacy ?? {};
   const botPolicy = options.bots ?? "flag";
+  // One-time hint: a click dropped as a bot only because the user agent is missing or not a
+  // browser's is the surprising case (a test client, a plain fetch), not a named crawler.
+  let hintedNonBrowserDrop = false;
+  const hintNonBrowserDrop = (userAgent: string) => {
+    // Named crawlers and unfurlers are bots even in non-strict mode: those drops are expected.
+    if (hintedNonBrowserDrop || isBot(userAgent, { strict: false })) return;
+    hintedNonBrowserDrop = true;
+    console.warn(
+      `[@xtandard/links] redirect: dropped a click from ${userAgent ? `a non-browser user agent ("${userAgent.slice(0, 60)}")` : "a request with no user agent"}: with bots: "drop", a missing or non-browser user agent counts as a bot and its clicks are not recorded. Send a browser User-Agent (in tests: clickRequest() or USER_AGENTS from @xtandard/links/testing). Logged once.`,
+    );
+  };
   const clickIdParam = options.conversions?.param ?? "xl_id";
   const conversionsEverywhere = options.conversions?.enabled ?? false;
   const cacheControl = options.cacheControl ?? "private, no-store";
@@ -515,6 +532,7 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
       const preview = isPreviewBot(userAgent);
       const sink = ingestor;
       const record = method === "GET" && !(privacy.respectDoNotTrack && optedOut(request));
+      if (sink && record && ua.bot && botPolicy === "drop") hintNonBrowserDrop(userAgent);
       if (sink && record && !(ua.bot && botPolicy === "drop")) {
         background(
           ctx,
