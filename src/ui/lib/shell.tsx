@@ -7,6 +7,7 @@
 
 import * as React from "react";
 import type { LinksConfig } from "../types.ts";
+import { buildShortUrl } from "./format.ts";
 
 /** Mutating actions (blocked in readonly mode). */
 const MUTATING = new Set([
@@ -31,6 +32,34 @@ export interface Shell {
   can: (action: string) => boolean;
   /** In-app navigation (keeps the tenant, honours the unsaved-changes guard). */
   go: (path: string) => void;
+  /**
+   * A link's public short URL, for display, copy and share: the embed's
+   * `shortUrlBase` when set, else the server's `link.shortUrl`, else built
+   * from `config.redirectBasePath`. Works for drafts and events too.
+   */
+  shortUrl: (link: { domain: string; slug: string; shortUrl?: string }) => string;
+  /** The effective redirect path prefix (`"/l"`, or `""`), for `domain{base}/slug` labels. */
+  redirectBase: string;
+}
+
+/** The effective redirect path prefix: the embed's override, else the server's. */
+export function redirectBaseOf(
+  config: Pick<LinksConfig, "redirectBasePath">,
+  shortUrlBase?: string,
+): string {
+  const base = (shortUrlBase ?? config.redirectBasePath ?? "").replace(/^\/+|\/+$/g, "");
+  return base ? `/${base}` : "";
+}
+
+/** The shell's {@link Shell.shortUrl} for a config and an optional embed override. */
+export function shortUrlResolver(
+  config: Pick<LinksConfig, "redirectBasePath">,
+  shortUrlBase?: string,
+): Shell["shortUrl"] {
+  return (link) =>
+    shortUrlBase !== undefined
+      ? buildShortUrl(link, shortUrlBase)
+      : (link.shortUrl ?? buildShortUrl(link, config.redirectBasePath ?? ""));
 }
 
 /** Permission check shared by the shell and tests. */

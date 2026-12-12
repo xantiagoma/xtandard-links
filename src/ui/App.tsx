@@ -28,7 +28,13 @@ import { CustomersView } from "./views/CustomersView.tsx";
 import { AuditView } from "./views/AuditView.tsx";
 import { cn } from "@xtandard/kit/ui";
 import { canLeave } from "@xtandard/kit/ui";
-import { canPerform, ShellContext, type Shell } from "./lib/shell.tsx";
+import {
+  canPerform,
+  redirectBaseOf,
+  ShellContext,
+  shortUrlResolver,
+  type Shell,
+} from "./lib/shell.tsx";
 
 declare global {
   interface Window {
@@ -76,6 +82,7 @@ export function App({
   base = "",
   logoUrl,
   initialTenant,
+  shortUrlBase,
   showThemeToggle = true,
   forcePortal = false,
 }: {
@@ -86,6 +93,8 @@ export function App({
   logoUrl?: string;
   /** Pre-select a tenant when the URL doesn't name one (embed hosts). */
   initialTenant?: string;
+  /** Path prefix short links are served under (`"/l"`); overrides the server's `redirectBasePath`. */
+  shortUrlBase?: string;
   /** Show the system/light/dark switcher. Off when an embedding host owns the theme. */
   showThemeToggle?: boolean;
   /** Render the viewer (widget) chrome from the first render (`LinkAnalytics`). */
@@ -100,6 +109,7 @@ export function App({
       <AppShell
         logoUrl={logoUrl}
         initialTenant={initialTenant}
+        shortUrlBase={shortUrlBase}
         showThemeToggle={showThemeToggle}
         forcePortal={forcePortal}
       />
@@ -110,11 +120,13 @@ export function App({
 function AppShell({
   logoUrl,
   initialTenant,
+  shortUrlBase,
   showThemeToggle,
   forcePortal,
 }: {
   logoUrl?: string;
   initialTenant?: string;
+  shortUrlBase?: string;
   showThemeToggle: boolean;
   forcePortal: boolean;
 }) {
@@ -196,9 +208,11 @@ function AppShell({
       viewer,
       can: (action: string) => canPerform(config, action),
       go,
+      shortUrl: shortUrlResolver(config, shortUrlBase),
+      redirectBase: redirectBaseOf(config, shortUrlBase),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [configQuery.data, tenant, viewer, go],
+    [configQuery.data, tenant, viewer, go, shortUrlBase],
   );
 
   const brandTitle = config.title || "@xtandard/links";

@@ -157,7 +157,12 @@ export function createFetchHandler(options: LinksPanelOptions): CreateFetchHandl
     // The links API answers `/healthcheck` itself, with `{ status, version }`.
     healthcheck: false,
     api: (request, path) => api!(request, path),
-    bootstrap: () => ({ readonly: readonly || core.readonly, version: VERSION }),
+    bootstrap: () => ({
+      readonly: readonly || core.readonly,
+      version: VERSION,
+      // So the SPA's first render already shows `domain/l/slug`, before `/config` answers.
+      ...(options.redirectBasePath ? { redirectBasePath: options.redirectBasePath } : {}),
+    }),
   });
   const { basePath } = panel;
 

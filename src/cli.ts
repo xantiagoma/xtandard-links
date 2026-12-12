@@ -26,6 +26,7 @@ import {
 import type { ConnectionInfo } from "@xtandard/kit/adapters/node";
 import { LINKS_ACTIONS, type LinksAction } from "./authorization/contract.ts";
 import { createLinksCore, publicLink, type ImportConflictPolicy, type LinksCore } from "./core.ts";
+import { shortUrl } from "./qr.ts";
 import { DEFAULT_TENANT, type Link } from "./schema.ts";
 import type { LinksStorage } from "./storage/contract.ts";
 import { VERSION } from "./version.ts";
@@ -161,9 +162,10 @@ const tenantOf = (flags: Flags) => str(flags, "tenant") ?? env("TENANT", DEFAULT
 
 const pad = (s: string, n: number) => (s.length >= n ? s : s + " ".repeat(n - s.length));
 
+/** A link's short URL, under `REDIRECT_BASE_PATH` when set (as `serve` mounts it). */
 function shortUrlOf(link: Pick<Link, "domain" | "slug">): string {
-  const local = link.domain === "localhost" || link.domain.endsWith(".localhost");
-  return `${local ? "http" : "https"}://${link.domain}/${link.slug}`;
+  const basePath = env("REDIRECT_BASE_PATH");
+  return shortUrl(link, basePath ? { basePath } : {});
 }
 
 function formatLink(link: Link): string {

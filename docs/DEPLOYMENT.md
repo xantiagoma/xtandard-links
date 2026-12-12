@@ -73,8 +73,14 @@ app.use(linksRedirect({ core: panel.core, basePath: "/l", defaultDomain: "acme.c
 ```
 
 With `basePath`, the redirect handler only looks at paths under it, on any host: links are looked
-up on the request host when it is a registered domain, else on `defaultDomain`. The panel's
-`redirectBasePath` makes QR codes and short URLs in the UI include the prefix.
+up on the request host when it is a registered domain, else on `defaultDomain`.
+
+**Tell the panel the prefix too** (`redirectBasePath`, `REDIRECT_BASE_PATH` for the CLI and Docker).
+The panel reports it in `/config` and puts the prefixed `shortUrl` on every link it returns, so the
+dashboard (standalone or `<LinksDashboard>`) shows, copies and shares `https://acme.com/l/spring`,
+and QR codes, the CSV export's `short_url` column and the CLI's output include it. Without it they
+point at `https://acme.com/spring`, which the redirect handler doesn't serve. If the panel server
+can't be told (e.g. it is shared), pass `shortUrlBase="/l"` to `<LinksDashboard>` ([UI](UI.md)).
 
 ## Standalone: CLI and Docker
 

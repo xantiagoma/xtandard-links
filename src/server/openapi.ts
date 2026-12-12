@@ -164,6 +164,11 @@ const schemas = {
       tenant: str,
       ...linkFields,
       hasPassword: bool,
+      shortUrl: {
+        type: "string",
+        description:
+          "The public short URL (`https://{domain}{redirectBasePath}/{slug}`), honouring the panel's `redirectBasePath`.",
+      },
       clicks: { type: "integer", description: "Approximate non-bot click count." },
       createdAt: date,
       updatedAt: date,
@@ -325,6 +330,11 @@ const schemas = {
       title: str,
       logoUrl: str,
       basePath: str,
+      redirectBasePath: {
+        type: "string",
+        description:
+          'The redirect handler\'s path prefix (`"/l"`), `""` when links are served at the root.',
+      },
       readonly: bool,
       authenticated: bool,
       principal: { type: ["object", "null"] },

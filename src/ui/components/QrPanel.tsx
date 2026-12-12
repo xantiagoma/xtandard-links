@@ -7,6 +7,8 @@ import { errorMessage } from "../types.ts";
 import { cn } from "@xtandard/kit/ui";
 import { Button } from "@xtandard/kit/ui";
 import { Spinner } from "./bits.tsx";
+import { displayUrl } from "../lib/format.ts";
+import { useShell } from "../lib/shell.tsx";
 
 const COLORS = [
   { fg: "#0f1215", bg: "#ffffff", label: "Ink" },
@@ -54,6 +56,7 @@ export function QrPanel({
   link: PublicLink;
   compact?: boolean;
 }) {
+  const { shortUrl } = useShell();
   const [preset, setPreset] = React.useState(0);
   const colors = COLORS[preset]!;
   const query = useQuery({
@@ -76,7 +79,7 @@ export function QrPanel({
         {svg ? (
           <img
             src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
-            alt={`QR code for ${link.domain}/${link.slug}`}
+            alt={`QR code for ${displayUrl(shortUrl(link))}`}
             className="size-full [image-rendering:pixelated]"
             data-testid="qr-image"
           />

@@ -37,6 +37,43 @@ function setup(options: Partial<LinksPanelOptions> = {}) {
   return { panel, sink, core: panel.core, call };
 }
 
+describe("redirectBasePath (links served under a prefix)", () => {
+  test("/config reports it and every link payload carries the prefixed shortUrl", async () => {
+    const { call } = setup({ redirectBasePath: "/l/" });
+    expect((await call("GET", "/config")).data.redirectBasePath).toBe("/l");
+    const created = await call("POST", "/api/tenants/acme/links", {
+      url: "https://a.com",
+      slug: "spring",
+    });
+    expect(created.status).toBe(201);
+    expect(created.data.shortUrl).toBe("https://sho.rt/l/spring");
+    const id = created.data.id as string;
+    expect((await call("GET", `/api/tenants/acme/links/${id}`)).data.shortUrl).toBe(
+      "https://sho.rt/l/spring",
+    );
+    expect((await call("GET", "/api/tenants/acme/links")).data.links[0].shortUrl).toBe(
+      "https://sho.rt/l/spring",
+    );
+    expect(
+      (await call("PATCH", `/api/tenants/acme/links/${id}`, { title: "Spring" })).data.shortUrl,
+    ).toBe("https://sho.rt/l/spring");
+    const csv = await call("GET", "/api/tenants/acme/links.csv");
+    expect(csv.data).toContain("https://sho.rt/l/spring");
+    const qr = await call("GET", `/api/tenants/acme/links/${id}/qr.svg`);
+    expect(qr.status).toBe(200);
+  });
+
+  test("without it: redirectBasePath is empty and shortUrl is domain/slug", async () => {
+    const { call } = setup();
+    expect((await call("GET", "/config")).data.redirectBasePath).toBe("");
+    const created = await call("POST", "/api/tenants/acme/links", {
+      url: "https://a.com",
+      slug: "spring",
+    });
+    expect(created.data.shortUrl).toBe("https://sho.rt/spring");
+  });
+});
+
 describe("meta routes", () => {
   test("/config reports panel settings and sink capabilities", async () => {
     const { call } = setup({ title: "Acme Links", logoUrl: "/logo.svg" });

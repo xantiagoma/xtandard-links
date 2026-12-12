@@ -13,7 +13,9 @@ OpenAPI 3.1 document at `GET /api/openapi.json` (also `panel.openapi()`).
 - **Bodies** are JSON (`content-type: application/json`) unless noted. A body that is not a JSON
   object is a `400`.
 - **Links in responses** never contain the password hash: `password` is replaced by
-  `hasPassword: boolean`. Lists also carry `clicks` (approximate, non-bot).
+  `hasPassword: boolean`. Each also carries `shortUrl`, its public short URL
+  (`https://{domain}{redirectBasePath}/{slug}`, honouring the panel's `redirectBasePath`). Lists
+  also carry `clicks` (approximate, non-bot).
 - **Dates** are ISO-8601 strings (UTC).
 - **Errors** are `{ error: string, code?: string, action?: string, errors?: { path, message }[] }`:
 
@@ -38,13 +40,16 @@ OpenAPI 3.1 document at `GET /api/openapi.json` (also `panel.openapi()`).
 
 ### `GET /config` (also `/api/config`)
 
-Bootstrap for the SPA. Never rejects; reflects the presented credentials.
+Bootstrap for the SPA. Never rejects; reflects the presented credentials. `redirectBasePath` is the
+redirect handler's path prefix as configured on the panel (`""` when links are served at the root);
+the UI uses it to build short URLs.
 
 ```json
 {
   "title": "@xtandard/links",
   "logoUrl": "/logo.svg",
   "basePath": "/links",
+  "redirectBasePath": "/l",
   "readonly": false,
   "authenticated": true,
   "principal": { "id": "admin", "email": null, "name": "admin", "roles": ["admin"] },
@@ -155,7 +160,7 @@ page's `nextCursor`). Newest first. Response: `{ links: Link[], total: number, n
 `{ field: "time", after?, before? }` (ADR 0011).
 
 **`Link`** = the stored record: `id` (`lnk_…`), `tenant`, `domain`, `slug`, every `CreateLink`
-field that is set, `tags`, `rules` (with generated `id`s), `hasPassword`, `clicks`, `createdAt`,
+field that is set, `tags`, `rules` (with generated `id`s), `hasPassword`, `shortUrl`, `clicks`, `createdAt`,
 `updatedAt`, `createdBy` (the actor id).
 
 **QR code:** `qr.svg?size=256&margin=2&fg=000000&bg=ffffff&ecc=M&download=1` — encodes the short URL

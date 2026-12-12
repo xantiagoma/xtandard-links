@@ -113,9 +113,26 @@ export function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** The short URL for a link (`https://go.acme.com/spring`). */
-export function shortUrl(link: { domain: string; slug: string }, protocol = "https:"): string {
-  return `${protocol}//${link.domain}/${link.slug}`;
+/**
+ * Build a link's public short URL (`https://go.acme.com/l/spring`), the same
+ * way the server does (`shortUrl` in `src/qr.ts`): `http:` for localhost and IP
+ * hosts, `basePath` (the redirect handler's prefix, e.g. `"/l"`) before the slug.
+ * Views use the shell's `shortUrl(link)`, which also honours the server's
+ * `link.shortUrl` and the embed's `shortUrlBase`.
+ */
+export function buildShortUrl(link: { domain: string; slug: string }, basePath = ""): string {
+  const host = link.domain.replace(/:\d+$/, "");
+  const local =
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
+    host.startsWith("[");
+  const base = basePath.replace(/^\/+|\/+$/g, "");
+  const path = link.slug
+    .split("/")
+    .map((s) => encodeURIComponent(s))
+    .join("/");
+  return `${local ? "http:" : "https:"}//${link.domain}${base ? `/${base}` : ""}/${path}`;
 }
 
 /** A URL without its scheme and trailing slash, for display (`acme.com/pricing`). */

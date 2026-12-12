@@ -25,7 +25,7 @@ import {
   type LinkDraft,
 } from "../lib/link-form.ts";
 import { validateRules } from "../lib/rules.ts";
-import { displayUrl, hostOf, shortUrl } from "../lib/format.ts";
+import { displayUrl, hostOf } from "../lib/format.ts";
 import { cn } from "@xtandard/kit/ui";
 import { useShell } from "../lib/shell.tsx";
 import { Button } from "@xtandard/kit/ui";
@@ -82,7 +82,7 @@ export function LinkEditor({
   onSaved?: (link: PublicLink) => void;
   initialSection?: Section;
 }) {
-  const { tenant, can } = useShell();
+  const { tenant, can, shortUrl } = useShell();
   const toast = useToast();
   const qc = useQueryClient();
   const editing = !!link;
@@ -187,7 +187,7 @@ export function LinkEditor({
   ];
 
   const previewShort = draft.domain
-    ? `${draft.domain}/${draft.slug.trim() || "…"}`
+    ? displayUrl(shortUrl({ domain: draft.domain, slug: draft.slug.trim() || "…" }))
     : draft.slug.trim() || "generated on save";
 
   return (
@@ -195,7 +195,7 @@ export function LinkEditor({
       <Drawer
         open={open}
         onClose={requestClose}
-        title={editing ? `Edit ${link!.domain}/${link!.slug}` : "New link"}
+        title={editing ? `Edit ${displayUrl(shortUrl(link!))}` : "New link"}
         description={
           editing ? link!.url : "A branded short link with analytics, rules and deep links."
         }

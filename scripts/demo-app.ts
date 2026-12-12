@@ -118,12 +118,25 @@ export async function createDemoApp(options: DemoAppOptions = {}): Promise<DemoA
     portal: { secret: VIEWER_SECRET },
   });
   const redirects = createRedirectHandler({ core });
+  // The same links served under a path prefix (`createRedirectHandler({ basePath: "/l" })`), with
+  // a second panel that knows it (`redirectBasePath`): its UI shows and copies `domain/l/slug`.
+  const panelL = createFetchHandler({
+    core,
+    basePath: `${PANEL_BASE}-l`,
+    title: options.title ?? "Acme Links",
+    redirectBasePath: "/l",
+  });
+  const redirectsL = createRedirectHandler({ core, basePath: "/l" });
 
   async function fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path === "/healthcheck") return json({ ok: true, ...seeded });
     if (path === PANEL_BASE || path.startsWith(`${PANEL_BASE}/`)) return panel.fetch(request);
+    if (path === `${PANEL_BASE}-l` || path.startsWith(`${PANEL_BASE}-l/`)) {
+      return panelL.fetch(request);
+    }
+    if (path.startsWith("/l/")) return redirectsL.fetch(request);
     if (path === "/" && !request.headers.get("x-forwarded-host")) {
       return Response.redirect(new URL(`${PANEL_BASE}/`, url), 302);
     }
@@ -163,6 +176,7 @@ export async function createDemoApp(options: DemoAppOptions = {}): Promise<DemoA
     seeded,
     async close() {
       await redirects.close();
+      await redirectsL.close();
       await core.close();
     },
   };

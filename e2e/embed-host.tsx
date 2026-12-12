@@ -22,7 +22,8 @@ import type { EmbedTheme } from "../src/react.tsx";
 const params = new URLSearchParams(location.search);
 const theme = (params.get("theme") ?? "inherit") as EmbedTheme;
 const mode = params.get("mode") ?? "widget";
-const apiBaseUrl = `${location.origin}/links`;
+const apiBaseUrl = `${location.origin}${params.get("panel") ?? "/links"}`;
+const shortUrlBase = params.get("shortUrlBase") ?? undefined;
 
 async function main() {
   const root = createRoot(document.getElementById("host-root")!);
@@ -33,6 +34,7 @@ async function main() {
         routing="memory"
         theme={theme}
         initialTenant="acme"
+        {...(shortUrlBase !== undefined ? { shortUrlBase } : {})}
       />,
     );
     return;
