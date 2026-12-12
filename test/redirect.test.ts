@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createRedirectHandler, type ClickEvent } from "../src/index.ts";
 import { clickRequest, createTestLinks, USER_AGENTS } from "../src/testing.ts";
 
@@ -181,6 +181,46 @@ describe("redirect handler", () => {
     await redirects.fetch(clickRequest("https://sho.rt/b", { userAgent: USER_AGENTS.googlebot }));
     await flush();
     expect(events).toHaveLength(0);
+  });
+
+  test("bots: 'drop' with no / a non-browser user agent drops the click and hints once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { core, redirects, flush, events } = createTestLinks({ redirect: { bots: "drop" } });
+      await core.createLink({ url: "https://example.com", slug: "b" });
+      // A named crawler: dropped, no hint (that drop is expected).
+      await redirects.fetch(clickRequest("https://sho.rt/b", { userAgent: USER_AGENTS.googlebot }));
+      expect(warn).not.toHaveBeenCalled();
+      // No user agent at all (a bare fetch / test client): dropped, with a one-time hint.
+      const res = await redirects.fetch(new Request("https://sho.rt/b"));
+      expect(res.status).toBe(302); // still redirected
+      await redirects.fetch(clickRequest("https://sho.rt/b", { userAgent: "" }));
+      await redirects.fetch(clickRequest("https://sho.rt/b", { userAgent: USER_AGENTS.curl }));
+      await flush();
+      expect(events).toHaveLength(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toMatch(/no user agent.*bots: "drop"/);
+      // A browser user agent is recorded.
+      await redirects.fetch(clickRequest("https://sho.rt/b"));
+      await flush();
+      expect(events).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("bots: 'flag' never hints (non-browser clicks are recorded with bot: true)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const { core, redirects, flush, events } = createTestLinks();
+      await core.createLink({ url: "https://example.com", slug: "b" });
+      await redirects.fetch(new Request("https://sho.rt/b"));
+      await flush();
+      expect(events).toMatchObject([{ type: "click", bot: true }]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("platform destinations, Play Store install referrer", async () => {

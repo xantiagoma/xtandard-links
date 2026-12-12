@@ -210,7 +210,8 @@ Every redirect becomes a click event — captured after the response, batched, a
 **analytics sink**:
 
 - **Bots and link previews** are detected (`isBot`, `isPreviewBot`) and flagged, never counted as
-  clicks (or dropped with `bots: "drop"`).
+  clicks (or dropped with `bots: "drop"`). A request with no or a non-browser user agent (a bare
+  `fetch`, `curl`, most test clients) is a bot too, so send a browser `User-Agent` in tests.
 - **Device, OS and browser** come from a built-in user-agent parser; **country, region, city** from
   edge headers (Cloudflare, Vercel, CloudFront, Fastly) or your own `GeoResolver` (e.g. MaxMind).
 - **Privacy first**: IPs are dropped by default (`privacy.ip: "truncate" | "hash" | "full"` to opt

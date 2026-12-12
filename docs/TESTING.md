@@ -41,7 +41,12 @@ events, flush }`; `flush()` awaits every background write and drains the ingesto
   every event the built-in collecting sink received (empty when you pass your own `analytics`).
   Pass core options (`now`, `hooks`, `reservedSlugs`, …), `redirect`
   options (`privacy`, `bots`, `conversions`, `onClick`, …) or your own `analytics` sink.
-- **`clickRequest(url, options?)`**: a realistic redirect request. Defaults: macOS Chrome, country
+- **`clickRequest(url, options?)`**: a realistic redirect request. Use it (or set a browser
+  `User-Agent` yourself) rather than a bare `new Request(url)` / `fetch`: a request with no user
+  agent, or a non-browser one, is a **bot**. With `bots: "drop"` its click is silently not
+  recorded (no sink event, no `onClick`), and with the default `"flag"` it is recorded with
+  `bot: true` but not counted as a click or attributed ([Bots](ANALYTICS.md#bots-and-link-previews)).
+  Defaults: macOS Chrome, country
   `US` (sent as `CF-IPCountry`), `Accept-Language: en-US`, IP `203.0.113.7` (`X-Real-IP`).
   Options: `userAgent`, `country` (`""` for none), `city`, `referrer`, `language`, `ip`, `method`,
   `headers`, `body`.

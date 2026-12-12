@@ -105,7 +105,8 @@ createRedirectHandler({
 It runs in the background after the response is chosen, never awaited, and its errors go to
 `onError`: a broken tap cannot slow or fail a redirect. It sees every **recorded** click, bots
 included (`event.bot`); nothing is recorded (so nothing is tapped) with `ingestor: false`,
-`bots: "drop"` for bots, or `respectDoNotTrack` for opted-out visitors.
+`bots: "drop"` for bots (a request with no or a non-browser user agent counts as one; see
+[Bots](ANALYTICS.md#bots-and-link-previews)), or `respectDoNotTrack` for opted-out visitors.
 
 ## Bundled hooks and bridges
 
