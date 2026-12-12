@@ -1,5 +1,47 @@
 # Changelog
 
+## v0.4.2
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.1...v0.4.2)
+
+A patch release: the dashboard honours `redirectBasePath` in short URLs, `GET /api/tenants`
+answers 403 consistently, a hint and clearer docs for clicks dropped as bots, and a fix to the
+default analytics range.
+
+### Fixed
+
+- **The dashboard honours `redirectBasePath`.** With `createRedirectHandler({ basePath: "/l" })`
+  and `linksPanel({ redirectBasePath: "/l" })`, QR codes had the prefix but the dashboard showed and
+  copied `domain/slug`, which 404s. Now:
+  - `/config` reports `redirectBasePath`, and every link the API returns carries `shortUrl`
+    (`https://{domain}/l/{slug}`).
+  - The UI uses them everywhere it shows, copies or shares a short URL (list, detail, editor,
+    QR, analytics, events, import), standalone and embedded.
+  - `<LinksDashboard shortUrlBase="/l">` overrides the prefix when the panel server doesn't know it.
+  - The CSV export's `short_url` column and the CLI's output (`REDIRECT_BASE_PATH`) include it too.
+- **`GET /api/tenants` answers 403** to a caller denied `tenant:read` on `"*"` whenever no tenant is
+  visible to it, also when no tenants are stored (it answered `200 []` then). That is what every
+  other xtandard panel does, and the status no longer depends on the store. With some tenants
+  visible, it still answers 200 with the filtered list.
+- **`bots: "drop"` no longer drops non-browser clicks silently.** A request with no user agent, or
+  one that isn't a browser's (a bare `fetch` / `new Request`, `curl`, an HTTP library, most e2e and
+  load-test clients), counts as a bot, so with `bots: "drop"` its click is not recorded. The
+  redirect handler now logs a one-time `console.warn` the first time it drops such a click, naming
+  the user agent. Named crawlers and unfurlers never trigger it, and nothing changes with the
+  default `"flag"`.
+- **The default analytics range counts a click recorded in the same millisecond as the query.**
+  The exclusive `to` now defaults to now + 1 ms, matching the UI's range presets.
+
+### Documentation
+
+- Bots ([Analytics](docs/ANALYTICS.md#bots-and-link-previews)), the click tap, writing a sink,
+  [Testing](docs/TESTING.md), [Hooks](docs/HOOKS.md) and the README: a missing or non-browser user
+  agent is a bot; send a browser `User-Agent` in tests (`clickRequest()` does by default).
+- [Deployment](docs/DEPLOYMENT.md#path-prefixed-links): tell the panel the redirect prefix too
+  (`redirectBasePath` / `REDIRECT_BASE_PATH`, or `shortUrlBase` on the embed). Also
+  [UI](docs/UI.md) and the [HTTP API](docs/HTTP_API.md) (`shortUrl`, `redirectBasePath`, and the
+  tenants list's 403 in [Authorization](docs/AUTHORIZATION.md)).
+
 ## v0.4.1
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.0...v0.4.1)
