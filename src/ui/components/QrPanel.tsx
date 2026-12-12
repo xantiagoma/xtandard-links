@@ -56,13 +56,20 @@ export function QrPanel({
   link: PublicLink;
   compact?: boolean;
 }) {
-  const { shortUrl } = useShell();
+  const { shortUrl, shortUrlBase } = useShell();
   const [preset, setPreset] = React.useState(0);
   const colors = COLORS[preset]!;
   const query = useQuery({
-    queryKey: ["qr", tenant, link.id, colors.fg, colors.bg],
+    queryKey: ["qr", tenant, link.id, colors.fg, colors.bg, shortUrlBase],
     queryFn: () =>
-      getQrSvg(tenant, link.id, { size: 512, margin: 2, fg: colors.fg, bg: colors.bg, ecc: "M" }),
+      getQrSvg(tenant, link.id, {
+        size: 512,
+        margin: 2,
+        fg: colors.fg,
+        bg: colors.bg,
+        ecc: "M",
+        ...(shortUrlBase !== undefined ? { base: shortUrlBase || "/" } : {}),
+      }),
     staleTime: 5 * 60_000,
   });
   const svg = query.data;

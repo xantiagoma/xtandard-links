@@ -67,7 +67,7 @@ export type {
 /** A link as the API returns it: the password verifier is replaced by a flag. */
 export type PublicLink = Omit<Link, "password"> & {
   hasPassword: boolean;
-  /** The public short URL, honouring the panel's `redirectBasePath` (servers ≥ 0.4.2). */
+  /** The public short URL: the domain's prefix, else the shared one (servers ≥ 0.4.2). */
   shortUrl?: string;
 };
 
@@ -79,7 +79,9 @@ export interface LinksConfig {
   title: string;
   logoUrl?: string;
   basePath: string;
-  /** The redirect handler's path prefix (`"/l"`); `""` / absent when links are at the root. */
+  /** The shared short-link prefix (`"/l"`); `""` / absent when links are at the root (≥ 0.5.0). */
+  shortUrlBasePath?: string;
+  /** @deprecated Old name of `shortUrlBasePath` (servers 0.4.2–0.4.x send only this). */
   redirectBasePath?: string;
   readonly: boolean;
   authenticated?: boolean;

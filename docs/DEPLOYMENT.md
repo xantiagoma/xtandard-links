@@ -64,23 +64,25 @@ With several instances behind a load balancer:
 
 ## Path-prefixed links
 
-No short domain? Serve links under a path on your main host:
+No short domain? Serve links under a path on your main host. Set the prefix once, on the core, and
+the panel and the redirect handler both read it:
 
 ```ts
-const panel = linksPanel({ storage, basePath: "/links", redirectBasePath: "/l" });
-app.use(linksRedirect({ core: panel.core, basePath: "/l", defaultDomain: "acme.com" }));
+const core = createLinksCore({ storage, shortUrls: { basePath: "/l", defaultDomain: "acme.com" } });
+app.route("/links", linksPanel({ core, basePath: "/links" }));
+app.use(linksRedirect({ core }));
 // https://acme.com/l/spring → the "spring" link
 ```
 
-With `basePath`, the redirect handler only looks at paths under it, on any host: links are looked
-up on the request host when it is a registered domain, else on `defaultDomain`.
+The redirect handler then only looks at paths under the prefix, on any host: links are looked up
+on the request host when it is a registered domain, else on the default domain. The panel reports
+the prefix in `/config` and puts the prefixed `shortUrl` on every link it returns. So the
+dashboard (standalone or `<LinksDashboard>`), QR codes, the CSV export's `short_url` column and
+the CLI's output all use `https://acme.com/l/spring`.
 
-**Tell the panel the prefix too** (`redirectBasePath`, `REDIRECT_BASE_PATH` for the CLI and Docker).
-The panel reports it in `/config` and puts the prefixed `shortUrl` on every link it returns, so the
-dashboard (standalone or `<LinksDashboard>`) shows, copies and shares `https://acme.com/l/spring`,
-and QR codes, the CSV export's `short_url` column and the CLI's output include it. Without it they
-point at `https://acme.com/spring`, which the redirect handler doesn't serve. If the panel server
-can't be told (e.g. it is shared), pass `shortUrlBase="/l"` to `<LinksDashboard>` ([UI](UI.md)).
+Every other shape is covered in [Short URL shapes](SHORT_URLS.md): a short domain beside the
+prefix, per-domain and per-tenant prefixes, proxies that strip the prefix, root-level slugs next to
+your app's routes, and local development.
 
 ## Standalone: CLI and Docker
 
@@ -120,7 +122,10 @@ yourself from the repository root with `docker build -f apps/standalone/Dockerfi
 | `DEFAULT_DOMAIN`                                         | `localhost`                                            | the shared default domain                                                                         |
 | `PORT`                                                   | `3000`                                                 |                                                                                                   |
 | `BASE_PATH`                                              | `/links`                                               | panel mount path; `/` redirects there                                                             |
-| `REDIRECT_BASE_PATH`                                     | —                                                      | also serve links under this prefix on any host (`/l`)                                             |
+| `SHORT_URL_BASE_PATH`                                    | —                                                      | short links under this prefix (`/l`), on any host; old name `REDIRECT_BASE_PATH`                  |
+| `DOMAINS`                                                | —                                                      | more shared domains, comma-separated ([Short URL shapes](SHORT_URLS.md))                          |
+| `SHORT_URL_PROTOCOL`, `SHORT_URL_ORIGIN`                 | `https`; `http://localhost:$PORT` for `localhost`      | scheme / public origin of short URLs                                                              |
+| `TRUST_FORWARDED_PREFIX`                                 | —                                                      | `1` / `true`: honour `X-Forwarded-Prefix` from a prefix-stripping proxy                           |
 | `AUTH_MODE`                                              | `none`                                                 | `none` or `basic` (one admin user); any other value is an error                                   |
 | `AUTH_USERNAME`, `AUTH_PASSWORD_HASH`                    | `admin`                                                | scrypt hash ([Auth](AUTH.md)); `AUTH_PASSWORD` for dev only                                       |
 | `AUTH_ROLE`                                              | `admin`                                                | the basic user's role                                                                             |

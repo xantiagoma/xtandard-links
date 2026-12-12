@@ -23,6 +23,7 @@ import type { AuthorizationProvider } from "../authorization/contract.ts";
 import { createLinksCore, type LinksCore, type LinksCoreOptions } from "../core.ts";
 import type { HookErrorReporter, LinksHooksInput } from "../hooks/contract.ts";
 import type { LinksStorage } from "../storage/contract.ts";
+import { normalizeBasePath, noteShortUrlBasePath } from "../short-urls.ts";
 import { VERSION } from "../version.ts";
 import { buildOpenApiDocument } from "./openapi.ts";
 import { createApiHandler, type ApiContext, type LinksPortalOptions } from "./routes.ts";
@@ -75,9 +76,13 @@ export interface LinksPanelOptions {
   /** Reporter for errors thrown by `after` hooks. Ignored when `core` is supplied. */
   onHookError?: HookErrorReporter;
   /**
-   * Path prefix the redirect handler serves links under (its `basePath`, e.g.
-   * `"/l"`), so QR codes encode the right short URL. Default: links at the root.
+   * The short-link path prefix (`"/l"`) the dashboard shows, copies and encodes
+   * in QR codes. Default: the core's `shortUrls.basePath` — set it once on
+   * `createLinksCore({ shortUrls })` instead. Not the panel's own mount path
+   * (that is `basePath`). A domain's own `basePath` still wins for that domain.
    */
+  shortUrlBasePath?: string;
+  /** @deprecated Renamed {@link LinksPanelOptions.shortUrlBasePath}; still honoured. */
   redirectBasePath?: string;
   /**
    * Enable CORS on the handler itself — answers `OPTIONS` preflights and attaches
@@ -145,6 +150,14 @@ export function createFetchHandler(options: LinksPanelOptions): CreateFetchHandl
       ...(options.onHookError ? { onHookError: options.onHookError } : {}),
     });
 
+  // The short-link prefix override: `shortUrlBasePath`, or its old name `redirectBasePath`.
+  const shortUrlBasePathOption = options.shortUrlBasePath ?? options.redirectBasePath;
+  const shortUrlBasePath =
+    shortUrlBasePathOption !== undefined
+      ? normalizeBasePath(shortUrlBasePathOption)
+      : core.shortUrls.basePath;
+  noteShortUrlBasePath(core, "panel", shortUrlBasePath);
+
   let api: ((request: Request, path: string) => Promise<Response | null>) | undefined;
   const panel = createPanelHandler({
     basePath: options.basePath,
@@ -161,7 +174,7 @@ export function createFetchHandler(options: LinksPanelOptions): CreateFetchHandl
       readonly: readonly || core.readonly,
       version: VERSION,
       // So the SPA's first render already shows `domain/l/slug`, before `/config` answers.
-      ...(options.redirectBasePath ? { redirectBasePath: options.redirectBasePath } : {}),
+      ...(shortUrlBasePath ? { shortUrlBasePath, redirectBasePath: shortUrlBasePath } : {}),
     }),
   });
   const { basePath } = panel;
@@ -175,7 +188,7 @@ export function createFetchHandler(options: LinksPanelOptions): CreateFetchHandl
     basePath,
     ...(options.logoUrl !== undefined ? { logoUrl: options.logoUrl } : {}),
     ...(options.portal ? { portal: options.portal } : {}),
-    ...(options.redirectBasePath ? { redirectBasePath: options.redirectBasePath } : {}),
+    ...(shortUrlBasePathOption !== undefined ? { shortUrlBasePath: shortUrlBasePathOption } : {}),
   };
   api = createApiHandler(apiCtx);
 

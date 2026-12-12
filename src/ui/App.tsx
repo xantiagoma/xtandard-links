@@ -30,7 +30,8 @@ import { cn } from "@xtandard/kit/ui";
 import { canLeave } from "@xtandard/kit/ui";
 import {
   canPerform,
-  redirectBaseOf,
+  hostResolver,
+  prefixResolver,
   ShellContext,
   shortUrlResolver,
   type Shell,
@@ -209,7 +210,9 @@ function AppShell({
       can: (action: string) => canPerform(config, action),
       go,
       shortUrl: shortUrlResolver(config, shortUrlBase),
-      redirectBase: redirectBaseOf(config, shortUrlBase),
+      prefixOf: prefixResolver(config, shortUrlBase),
+      hostOf: hostResolver(shortUrlBase),
+      ...(shortUrlBase !== undefined ? { shortUrlBase } : {}),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [configQuery.data, tenant, viewer, go, shortUrlBase],

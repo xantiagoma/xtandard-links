@@ -93,19 +93,19 @@ your page, and the embed never writes to your document (it applies its theme to 
 
 ### `<LinksDashboard>` props
 
-| Prop            | Default         | Notes                                                                                                                                                                          |
-| --------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apiBaseUrl`    | `""`            | where the panel is mounted (`"/links"`, or `"https://admin.example.com/links"`)                                                                                                |
-| `credentials`   | `"same-origin"` | `"include"` for a cross-origin panel with cookie auth (enable `cors` on the panel)                                                                                             |
-| `fetch`         | global `fetch`  | inject a bearer token or headers, or instrument calls                                                                                                                          |
-| `queryClient`   | created         | bring your own TanStack `QueryClient`                                                                                                                                          |
-| `theme`         | `"auto"`        | `"auto"` (own switcher, remembered), `"inherit"` (follow the host's `dark`/`light` class or `data-theme`), `"light"`, `"dark"`                                                 |
-| `routing`       | `"hash"`        | `"hash"` (never touches your router), `"browser"` (clean paths; serve the panel's `index.html` as a catch-all under `routerBase`), `"memory"`, or a wouter location hook       |
-| `routerBase`    | —               | with `routing: "browser"`, e.g. `"/admin/links"`                                                                                                                               |
-| `logoUrl`       | from `/config`  | navbar logo                                                                                                                                                                    |
-| `initialTenant` | first tenant    | pre-select a tenant (a `?tenant=` in the URL still wins)                                                                                                                       |
-| `shortUrlBase`  | from `/config`  | path prefix short links are served under (`"/l"`, your redirect handler's `basePath`): shown, copied and shared as `domain/l/slug`. Defaults to the panel's `redirectBasePath` |
-| `className`     | —               | on the root wrapper                                                                                                                                                            |
+| Prop            | Default         | Notes                                                                                                                                                                                                                            |
+| --------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiBaseUrl`    | `""`            | where the panel is mounted (`"/links"`, or `"https://admin.example.com/links"`)                                                                                                                                                  |
+| `credentials`   | `"same-origin"` | `"include"` for a cross-origin panel with cookie auth (enable `cors` on the panel)                                                                                                                                               |
+| `fetch`         | global `fetch`  | inject a bearer token or headers, or instrument calls                                                                                                                                                                            |
+| `queryClient`   | created         | bring your own TanStack `QueryClient`                                                                                                                                                                                            |
+| `theme`         | `"auto"`        | `"auto"` (own switcher, remembered), `"inherit"` (follow the host's `dark`/`light` class or `data-theme`), `"light"`, `"dark"`                                                                                                   |
+| `routing`       | `"hash"`        | `"hash"` (never touches your router), `"browser"` (clean paths; serve the panel's `index.html` as a catch-all under `routerBase`), `"memory"`, or a wouter location hook                                                         |
+| `routerBase`    | —               | with `routing: "browser"`, e.g. `"/admin/links"`                                                                                                                                                                                 |
+| `logoUrl`       | from `/config`  | navbar logo                                                                                                                                                                                                                      |
+| `initialTenant` | first tenant    | pre-select a tenant (a `?tenant=` in the URL still wins)                                                                                                                                                                         |
+| `shortUrlBase`  | from `/config`  | short-link path prefix (`"/l"`): shown, copied, shared and QR-encoded as `domain/l/slug`. Default: the server's (the core's `shortUrls`, see [Short URL shapes](SHORT_URLS.md)); set it only when the panel server can't be told |
+| `className`     | —               | on the root wrapper                                                                                                                                                                                                              |
 
 `<LinkAnalytics>` takes the same props except `initialTenant`, plus the required `token`
 ([Widget](WIDGET.md)). A runnable host app with both components is in

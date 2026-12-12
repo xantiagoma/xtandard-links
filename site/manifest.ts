@@ -138,6 +138,7 @@ const sidebar: SiteItem[] = [
     label: "Operations",
     items: [
       { slug: "operations/deployment", src: "docs/DEPLOYMENT.md", label: "Deployment" },
+      { slug: "operations/short-urls", src: "docs/SHORT_URLS.md", label: "Short URL shapes" },
       { slug: "operations/cli", src: "docs/CLI.md", label: "CLI" },
       { slug: "operations/testing", src: "docs/TESTING.md", label: "Testing" },
     ],

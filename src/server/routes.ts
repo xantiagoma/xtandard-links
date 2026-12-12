@@ -54,7 +54,8 @@ import {
   VIEWER_TOKEN_PREFIX,
   verifyViewerToken,
 } from "../portal.ts";
-import { qrUrl, renderQrSvg, shortUrl, type QrEcc } from "../qr.ts";
+import { renderQrSvg, type QrEcc } from "../qr.ts";
+import { basePathFor, isValidBasePath, normalizeBasePath } from "../short-urls.ts";
 import {
   DEFAULT_TENANT,
   type Actor,
@@ -93,8 +94,11 @@ export interface ApiContext {
   logoUrl?: string;
   /** Viewer-token composition (see {@link LinksPortalOptions}). */
   portal?: LinksPortalOptions;
-  /** Path prefix short links are served under, for QR URLs (redirect `basePath`). */
-  redirectBasePath?: string;
+  /**
+   * The shared short-link prefix this panel shows, overriding the core's
+   * `shortUrls.basePath` (a domain's own `basePath` still wins for that domain).
+   */
+  shortUrlBasePath?: string;
 }
 
 /** The per-request scope a valid viewer token establishes. */
@@ -343,16 +347,37 @@ export function createApiHandler(
     };
   }
 
-  // The redirect handler's path prefix (`"/l"`), normalized; "" when links are served at the root.
-  const redirectBase = ctx.redirectBasePath
-    ? `/${ctx.redirectBasePath.replace(/^\/+|\/+$/g, "")}`.replace(/^\/$/, "")
-    : "";
-  const shortUrlOptions = redirectBase ? { basePath: redirectBase } : {};
-  /** A link as served: secrets stripped, plus its public `shortUrl` (honours `redirectBasePath`). */
-  const apiLink = (link: Link) => ({
-    ...publicLink(link),
-    shortUrl: shortUrl(link, shortUrlOptions),
-  });
+  // The shared short-link prefix (`"/l"`, or ""): the panel's override, else the core's.
+  const redirectBase =
+    ctx.shortUrlBasePath !== undefined
+      ? normalizeBasePath(ctx.shortUrlBasePath)
+      : core.shortUrls.basePath;
+  /**
+   * Short-URL builder for a batch of links: each link's domain record is read once,
+   * so a domain's own `basePath` wins over the shared prefix, as in the redirect handler.
+   * `baseOverride` (the QR route's `?base=`) replaces both.
+   */
+  const shortUrlsFor = async (
+    links: readonly Pick<Link, "domain" | "slug">[],
+    baseOverride?: string,
+  ): Promise<(link: Pick<Link, "domain" | "slug">) => string> => {
+    const hosts = [...new Set(links.map((l) => l.domain))];
+    const records = new Map(
+      baseOverride === undefined
+        ? await Promise.all(hosts.map(async (h) => [h, await core.getDomain(h)] as const))
+        : [],
+    );
+    return (link) =>
+      core.shortUrl(link, {
+        basePath: baseOverride ?? basePathFor({ basePath: redirectBase }, records.get(link.domain)),
+      });
+  };
+  /** Links as served: secrets stripped, plus each one's public `shortUrl`. */
+  const apiLinks = async (links: readonly Link[]) => {
+    const urlOf = await shortUrlsFor(links);
+    return links.map((link) => ({ ...publicLink(link), shortUrl: urlOf(link) }));
+  };
+  const apiLink = async (link: Link) => (await apiLinks([link]))[0];
 
   const linkPage = async (rc: RouteContext, tenant: string) => {
     const query = linkQuery(rc.url);
@@ -368,13 +393,13 @@ export function createApiHandler(
       const page = all.slice(start, start + limit);
       const last = page[page.length - 1];
       return {
-        links: page.map(apiLink),
+        links: await apiLinks(page),
         total: all.length,
         ...(start + limit < all.length && last ? { nextCursor: last.id } : {}),
       };
     }
     const page = await core.listLinks(tenant, query);
-    return { ...page, links: page.links.map(apiLink) };
+    return { ...page, links: await apiLinks(page.links) };
   };
 
   const routes: Route[] = [
@@ -556,7 +581,7 @@ export function createApiHandler(
         if (denied) return denied;
         const body = await readJsonObject<CreateLinkInput>(rc.request);
         const link = await core.createLink({ ...body, tenant }, { actor: rc.actor });
-        return json(apiLink(link), 201);
+        return json(await apiLink(link), 201);
       },
     },
     {
@@ -573,15 +598,13 @@ export function createApiHandler(
           ...query,
           archived: query.archived ?? "all",
         });
-        return new Response(
-          linksToCsv(links.map(publicLink), { shortUrl: (l) => shortUrl(l, shortUrlOptions) }),
-          {
-            headers: {
-              "content-type": "text/csv; charset=utf-8",
-              "content-disposition": `attachment; filename="${tenant.replace(/[^\w.-]/g, "_")}-links.csv"`,
-            },
+        const urlOf = await shortUrlsFor(links);
+        return new Response(linksToCsv(links.map(publicLink), { shortUrl: urlOf }), {
+          headers: {
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": `attachment; filename="${tenant.replace(/[^\w.-]/g, "_")}-links.csv"`,
           },
-        );
+        });
       },
     },
     {
@@ -632,9 +655,11 @@ export function createApiHandler(
           ...(dryRun ? { dryRun } : {}),
           ...(onConflict ? { onConflict: onConflict as ImportConflictPolicy } : {}),
         });
+        const served = await apiLinks(result.rows.flatMap((r) => (r.link ? [r.link] : [])));
+        let i = 0;
         return json({
           ...result,
-          rows: result.rows.map((r) => (r.link ? { ...r, link: apiLink(r.link) } : r)),
+          rows: result.rows.map((r) => (r.link ? { ...r, link: served[i++] } : r)),
         });
       },
     },
@@ -649,7 +674,7 @@ export function createApiHandler(
         const link = await core.getLink(tenant, id);
         if (!link) return error(404, `Link "${id}" does not exist in tenant "${tenant}".`);
         link.clicks = await core.getClickCount(tenant, id);
-        return json(apiLink(link));
+        return json(await apiLink(link));
       },
     },
     {
@@ -662,7 +687,7 @@ export function createApiHandler(
         if (denied) return denied;
         const patch = await readJsonObject<UpdateLinkInput & { tenant?: string }>(rc.request);
         delete patch.tenant;
-        return json(apiLink(await core.updateLink(tenant, id, patch, { actor: rc.actor })));
+        return json(await apiLink(await core.updateLink(tenant, id, patch, { actor: rc.actor })));
       },
     },
     {
@@ -691,7 +716,16 @@ export function createApiHandler(
         const ecc = q.get("ecc")?.toUpperCase();
         const fg = q.get("fg");
         const bg = q.get("bg");
-        const svg = renderQrSvg(qrUrl(link, shortUrlOptions), {
+        // `?base=/l`: the embed's `shortUrlBase` override, so the QR matches what it shows.
+        const base = q.get("base");
+        if (base !== null && !isValidBasePath(base)) {
+          return error(400, 'base must be a path prefix such as "/l"');
+        }
+        const urlOf = await shortUrlsFor(
+          [link],
+          base === null ? undefined : normalizeBasePath(base),
+        );
+        const svg = renderQrSvg(`${urlOf(link)}?qr=1`, {
           ...(intParam(q.get("size")) !== undefined ? { size: intParam(q.get("size")) } : {}),
           ...(q.get("margin") !== null ? { margin: Number(q.get("margin")) } : {}),
           ...(fg ? { foreground: fg } : {}),
@@ -993,6 +1027,8 @@ export function createApiHandler(
         title: ctx.title,
         ...(ctx.logoUrl !== undefined ? { logoUrl: ctx.logoUrl } : {}),
         basePath: ctx.basePath,
+        shortUrlBasePath: redirectBase,
+        /** @deprecated Same as `shortUrlBasePath`. */
         redirectBasePath: redirectBase,
         readonly: isReadonly(),
         authenticated: principal !== null,

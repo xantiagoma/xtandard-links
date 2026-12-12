@@ -34,22 +34,24 @@ await core.createDomain({
 await core.createDomain({ hostname: "links.customer.com", tenant: "customer-42", isDefault: true });
 ```
 
-| Field           | Default        | Notes                                                                                    |
-| --------------- | -------------- | ---------------------------------------------------------------------------------------- |
-| `hostname`      | required       | stored lowercase                                                                         |
-| `tenant`        | unset (shared) | a shared domain is usable by every tenant; an owned one only by its tenant               |
-| `isDefault`     | `false`        | one default per owner: setting it clears the flag on the owner's other domains           |
-| `rootUrl`       | —              | redirect target for the bare domain                                                      |
-| `notFoundUrl`   | —              | redirect target for unknown or disabled slugs (unset: fall through / 404 page)           |
-| `caseSensitive` | `false`        | match slugs case-sensitively; cannot change while the domain has links (`ConflictError`) |
-| `slugLength`    | `7`            | length of generated slugs, 3–32                                                          |
-| `apps`          | —              | iOS / Android associations served from `/.well-known/` ([Deep links](DEEP_LINKS.md))     |
-| `metadata`      | —              | host-defined JSON                                                                        |
+| Field           | Default        | Notes                                                                                         |
+| --------------- | -------------- | --------------------------------------------------------------------------------------------- |
+| `hostname`      | required       | stored lowercase                                                                              |
+| `tenant`        | unset (shared) | a shared domain is usable by every tenant; an owned one only by its tenant                    |
+| `isDefault`     | `false`        | one default per owner: setting it clears the flag on the owner's other domains                |
+| `basePath`      | shared prefix  | path prefix of this domain's links (`"/go"`; `""` = root) ([Short URL shapes](SHORT_URLS.md)) |
+| `rootUrl`       | —              | redirect target for the bare domain                                                           |
+| `notFoundUrl`   | —              | redirect target for unknown or disabled slugs (unset: fall through / 404 page)                |
+| `caseSensitive` | `false`        | match slugs case-sensitively; cannot change while the domain has links (`ConflictError`)      |
+| `slugLength`    | `7`            | length of generated slugs, 3–32                                                               |
+| `apps`          | —              | iOS / Android associations served from `/.well-known/` ([Deep links](DEEP_LINKS.md))          |
+| `metadata`      | —              | host-defined JSON                                                                             |
 
 **Which domain a new link gets** when `domain` is omitted: the tenant's own default domain, else the
 shared default, else the only domain the tenant may use; otherwise creation fails with a validation
 error. `defaultDomain` on the core (`"localhost"`, `"go.acme.com"`) registers a shared default
-domain automatically on first use, so small installs never call `createDomain`.
+domain automatically on first use, so small installs never call `createDomain`;
+`shortUrls.domains` does the same for more domains ([Short URL shapes](SHORT_URLS.md)).
 
 `core.deleteDomain(hostname)` refuses while links use the domain; `{ force: true }` deletes them.
 `core.listDomains({ tenant })` returns the shared domains plus that tenant's own.

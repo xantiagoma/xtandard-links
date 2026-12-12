@@ -47,6 +47,14 @@ import {
   type Tenant,
 } from "./schema.ts";
 import { DEFAULT_RESERVED_SLUGS, DEFAULT_SLUG_LENGTH, generateSlug, slugKey } from "./slug.ts";
+import {
+  basePathFor,
+  buildShortUrl,
+  normalizeBasePath,
+  resolveShortUrls,
+  type ShortUrlsConfig,
+  type ShortUrlsOptions,
+} from "./short-urls.ts";
 import { isCompareAndSwap, type LinksStorage } from "./storage/contract.ts";
 import {
   assertValid,
@@ -234,7 +242,18 @@ export interface LinksCoreOptions {
    * link names no domain, e.g. `"go.acme.com"` or `"localhost"`.
    */
   defaultDomain?: string;
-  /** Slugs the redirect handler never serves. Default {@link DEFAULT_RESERVED_SLUGS}. */
+  /**
+   * Where short links live (`https://{domain}{basePath}/{slug}`): the shared path
+   * prefix, default domain, extra domains and scheme. Set it once here; the
+   * redirect handler and the panel sharing this core read it by default.
+   */
+  shortUrls?: ShortUrlsOptions;
+  /**
+   * Slugs the redirect handler never serves and links may not use (first path
+   * segment, case-insensitive). Default {@link DEFAULT_RESERVED_SLUGS}. When
+   * links share a host with your app at the root, add the app's top-level
+   * routes: `[...DEFAULT_RESERVED_SLUGS, "pricing", "login"]`.
+   */
   reservedSlugs?: readonly string[];
   /** Allow app-scheme destinations (`myapp://…`). Default `true`. */
   allowAppSchemes?: boolean;
@@ -256,6 +275,17 @@ export interface LinksCore {
   readonly analytics: AnalyticsSink;
   readonly readonly: boolean;
   readonly reservedSlugs: readonly string[];
+  /** The resolved short-URL config ({@link LinksCoreOptions.shortUrls}). */
+  readonly shortUrls: ShortUrlsConfig;
+  /**
+   * A link's public short URL: `{protocol}//{domain}{prefix}/{slug}`, where the
+   * prefix is the domain's own `basePath` when it sets one, else `shortUrls.basePath`.
+   * Pass the link's domain record when you have it (the redirect handler and the
+   * panel do); without it the shared prefix is used.
+   */
+  shortUrl(link: Pick<Link, "domain" | "slug">, domain?: Pick<Domain, "basePath"> | null): string;
+  /** Like {@link LinksCore.shortUrl}, looking the link's domain up. */
+  resolveShortUrl(link: Pick<Link, "domain" | "slug">): Promise<string>;
   /** Deferred deep-link handoff lifetime (ms). */
   readonly deferredTtlMs: number;
   /** The clock, for collaborators (redirect handler, tests). */
@@ -364,7 +394,15 @@ export function createLinksCore(options: LinksCoreOptions): LinksCore {
     ...(options.allowAppSchemes !== undefined ? { allowAppSchemes: options.allowAppSchemes } : {}),
     ...(options.urlPolicy ? { urlPolicy: options.urlPolicy } : {}),
   };
-  const defaultDomain = options.defaultDomain?.toLowerCase();
+  const shortUrlsConfig = resolveShortUrls(options.shortUrls, options.defaultDomain);
+  const defaultDomain = shortUrlsConfig.defaultDomain;
+  const domainSeeds = (options.shortUrls?.domains ?? []).map((seed) =>
+    typeof seed === "string" ? { hostname: seed } : seed,
+  );
+  for (const [i, seed] of domainSeeds.entries()) {
+    assertValid(validateDomainInput(seed, `shortUrls.domains[${i}]`));
+  }
+  let seeded = domainSeeds.length === 0;
   const listeners = new Set<(change: LinkChange) => void>();
 
   const nowIso = () => new Date(now()).toISOString();
@@ -438,6 +476,21 @@ export function createLinksCore(options: LinksCoreOptions): LinksCore {
   }
 
   async function ensureDefaultDomain(): Promise<void> {
+    if (!seeded) {
+      // `shortUrls.domains`: registered once per core; records that exist are left alone.
+      for (const seed of domainSeeds) {
+        const hostname = seed.hostname.toLowerCase();
+        if (await storage.getItem(keys.domainKey(hostname))) continue;
+        const at = nowIso();
+        const domain: Domain = { ...seed, hostname, createdAt: at, updatedAt: at };
+        if (!domain.tenant) delete domain.tenant;
+        if (domain.basePath !== undefined) domain.basePath = normalizeBasePath(domain.basePath);
+        await storage.setItem<Domain>(keys.domainKey(hostname), domain);
+        await indexAdd(keys.domainsKey(), hostname);
+        if (domain.tenant) await ensureTenant(domain.tenant);
+      }
+      seeded = true;
+    }
     if (!defaultDomain) return;
     if (await storage.getItem(keys.domainKey(defaultDomain))) return;
     const at = nowIso();
@@ -1007,6 +1060,18 @@ export function createLinksCore(options: LinksCoreOptions): LinksCore {
     analytics,
     readonly,
     reservedSlugs,
+    shortUrls: shortUrlsConfig,
+    shortUrl(link, domain) {
+      const origin = shortUrlsConfig.origin?.(link.domain);
+      return buildShortUrl(link, {
+        basePath: basePathFor(shortUrlsConfig, domain),
+        ...(shortUrlsConfig.protocol ? { protocol: shortUrlsConfig.protocol } : {}),
+        ...(origin ? { origin } : {}),
+      });
+    },
+    async resolveShortUrl(link) {
+      return core.shortUrl(link, await getDomain(link.domain));
+    },
     deferredTtlMs,
     now,
 
@@ -1070,6 +1135,7 @@ export function createLinksCore(options: LinksCoreOptions): LinksCore {
       const at = nowIso();
       const domain: Domain = { ...input, hostname, createdAt: at, updatedAt: at };
       if (!domain.tenant) delete domain.tenant;
+      if (domain.basePath !== undefined) domain.basePath = normalizeBasePath(domain.basePath);
       await before({ type: "domain.create", domain, actor: opts.actor ?? null });
       if (domain.isDefault) await clearOtherDefaults(domain);
       await storage.setItem(keys.domainKey(hostname), domain);
@@ -1083,6 +1149,7 @@ export function createLinksCore(options: LinksCoreOptions): LinksCore {
     async updateDomain(hostname, patch, opts = {}) {
       guard("update a domain");
       assertValid(validateDomainInput(patch, "domain", true));
+      await ensureDefaultDomain();
       const host = hostname.toLowerCase();
       const previous = await storage.getItem<Domain>(keys.domainKey(host));
       if (!previous) throw new NotFoundError(`Domain "${host}" is not registered.`);
@@ -1098,6 +1165,7 @@ export function createLinksCore(options: LinksCoreOptions): LinksCore {
         if (v === null || v === undefined) delete (next as unknown as Record<string, unknown>)[k];
         else (next as unknown as Record<string, unknown>)[k] = v;
       }
+      if (next.basePath !== undefined) next.basePath = normalizeBasePath(next.basePath);
       await before({ type: "domain.update", domain: next, actor: opts.actor ?? null });
       if (next.isDefault && !previous.isDefault) await clearOtherDefaults(next);
       await storage.setItem(keys.domainKey(host), next);

@@ -4,7 +4,7 @@ import { Globe, Pencil, Plus, Smartphone, Star, Trash2, TabletSmartphone } from 
 import { createDomain, deleteDomain, listDomains, updateDomain } from "../api.ts";
 import type { Domain } from "../types.ts";
 import { errorMessage, LinksApiError } from "../types.ts";
-import { useShell } from "../lib/shell.tsx";
+import { configPrefix, useShell } from "../lib/shell.tsx";
 import { displayUrl, formatDate } from "../lib/format.ts";
 import { cn } from "@xtandard/kit/ui";
 import { Button } from "@xtandard/kit/ui";
@@ -31,6 +31,8 @@ interface AndroidDraft {
 interface DomainDraft {
   hostname: string;
   owner: "shared" | "tenant";
+  /** "" = the shared prefix; "/" = the root; "/l" = its own prefix. */
+  basePath: string;
   rootUrl: string;
   notFoundUrl: string;
   isDefault: boolean;
@@ -48,6 +50,7 @@ function draftOf(d: Domain | null): DomainDraft {
   return {
     hostname: d?.hostname ?? "",
     owner: d ? (d.tenant ? "tenant" : "shared") : "tenant",
+    basePath: d?.basePath === undefined ? "" : d.basePath || "/",
     rootUrl: d?.rootUrl ?? "",
     notFoundUrl: d?.notFoundUrl ?? "",
     isDefault: d?.isDefault ?? false,
@@ -77,6 +80,7 @@ function toDomain(draft: DomainDraft, tenant: string): Domain {
   return {
     hostname: draft.hostname.trim().toLowerCase(),
     ...(draft.owner === "tenant" ? { tenant } : {}),
+    ...(draft.basePath.trim() ? { basePath: draft.basePath.trim() } : {}),
     ...(draft.rootUrl.trim() ? { rootUrl: draft.rootUrl.trim() } : {}),
     ...(draft.notFoundUrl.trim() ? { notFoundUrl: draft.notFoundUrl.trim() } : {}),
     isDefault: draft.isDefault,
@@ -95,7 +99,8 @@ function DomainEditor({
   domain: Domain | null;
   onClose: () => void;
 }) {
-  const { tenant } = useShell();
+  const { tenant, config } = useShell();
+  const sharedPrefix = configPrefix(config);
   const toast = useToast();
   const qc = useQueryClient();
   const [draft, setDraft] = React.useState(() => draftOf(domain));
@@ -120,7 +125,7 @@ function DomainEditor({
         // Clearing optional fields needs explicit nulls on update.
         const patch: Record<string, unknown> = { ...body };
         delete patch.hostname;
-        for (const k of ["rootUrl", "notFoundUrl", "apps", "tenant"] as const) {
+        for (const k of ["basePath", "rootUrl", "notFoundUrl", "apps", "tenant"] as const) {
           if (!(k in body)) patch[k] = null;
         }
         // Changing case sensitivity is refused while links exist; only send it when it changed.
@@ -188,6 +193,18 @@ function DomainEditor({
               },
               { value: "shared", label: "Every tenant" },
             ]}
+          />
+        </Field>
+        <Field
+          label="Path prefix"
+          htmlFor="domain-base-path"
+          hint={`Serve this domain's links under a path (${draft.hostname.trim() || "go.acme.com"}/l/slug). Blank: the shared prefix (${sharedPrefix || "none"}); / for the root.`}
+        >
+          <TextInput
+            id="domain-base-path"
+            placeholder={sharedPrefix || "/"}
+            value={draft.basePath}
+            onChange={(e) => set("basePath", e.target.value)}
           />
         </Field>
         <Field label="Root URL" htmlFor="domain-root" hint="Where the bare domain (/) redirects.">
@@ -346,7 +363,8 @@ function DomainEditor({
 }
 
 export function DomainsView() {
-  const { tenant, can } = useShell();
+  const { tenant, can, config } = useShell();
+  const sharedPrefix = configPrefix(config);
   const toast = useToast();
   const qc = useQueryClient();
   const query = useQuery({
@@ -436,6 +454,11 @@ export function DomainsView() {
                 <div className="min-w-0 flex-1">
                   <h2 className="flex items-center gap-1.5 truncate font-mono text-[15px] font-semibold">
                     {d.hostname}
+                    {(d.basePath ?? sharedPrefix) && (
+                      <span className="font-normal text-muted-foreground">
+                        {d.basePath ?? sharedPrefix}
+                      </span>
+                    )}
                     {d.isDefault && (
                       <Star
                         className="size-3.5 fill-current text-warning"

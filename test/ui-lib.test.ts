@@ -27,7 +27,12 @@ import {
   buildShortUrl,
   truncate,
 } from "../src/ui/lib/format.ts";
-import { redirectBaseOf, shortUrlResolver } from "../src/ui/lib/shell.tsx";
+import {
+  configPrefix,
+  hostResolver,
+  prefixResolver,
+  shortUrlResolver,
+} from "../src/ui/lib/shell.tsx";
 import {
   areaPath,
   barPercents,
@@ -556,8 +561,8 @@ describe("short URLs in the shell (redirectBasePath / shortUrlBase)", () => {
   it("builds from the server's redirectBasePath", () => {
     expect(shortUrlResolver({ redirectBasePath: "/l" })(link)).toBe("https://go.acme.com/l/spring");
     expect(shortUrlResolver({})(link)).toBe("https://go.acme.com/spring");
-    expect(redirectBaseOf({ redirectBasePath: "l/" })).toBe("/l");
-    expect(redirectBaseOf({})).toBe("");
+    expect(configPrefix({ redirectBasePath: "l/" })).toBe("/l");
+    expect(configPrefix({})).toBe("");
   });
   it("prefers the server's link.shortUrl over building one", () => {
     expect(shortUrlResolver({})({ ...link, shortUrl: "https://go.acme.com/x/spring" })).toBe(
@@ -572,6 +577,41 @@ describe("short URLs in the shell (redirectBasePath / shortUrlBase)", () => {
     expect(shortUrlResolver({ redirectBasePath: "/x" }, "")(link)).toBe(
       "https://go.acme.com/spring",
     );
-    expect(redirectBaseOf({ redirectBasePath: "/x" }, "/l")).toBe("/l");
+    expect(prefixResolver({ redirectBasePath: "/x" }, "/l")(link)).toBe("/l");
+  });
+  it("shortUrlBasePath (0.5.0) wins over the deprecated redirectBasePath", () => {
+    expect(configPrefix({ shortUrlBasePath: "/go", redirectBasePath: "/l" })).toBe("/go");
+    expect(shortUrlResolver({ shortUrlBasePath: "/go/" })(link)).toBe(
+      "https://go.acme.com/go/spring",
+    );
+  });
+  it("a draft's domain prefix beats the shared one; localhost builds http", () => {
+    expect(shortUrlResolver({ shortUrlBasePath: "/l" })({ ...link, basePath: "" })).toBe(
+      "https://go.acme.com/spring",
+    );
+    expect(shortUrlResolver({})({ domain: "localhost:3000", slug: "x", basePath: "/go" })).toBe(
+      "http://localhost:3000/go/x",
+    );
+  });
+  it("prefixOf reads the prefix out of the server's shortUrl (per-domain prefixes)", () => {
+    const prefixOf = prefixResolver({ shortUrlBasePath: "/l" });
+    expect(prefixOf({ ...link, shortUrl: "https://go.acme.com/spring" })).toBe("");
+    expect(
+      prefixOf({ domain: "acme.com", slug: "a b", shortUrl: "https://acme.com/go/a%20b" }),
+    ).toBe("/go");
+    expect(prefixOf(link)).toBe("/l");
+    expect(prefixOf({ ...link, basePath: "/p/" })).toBe("/p");
+    expect(prefixOf({ ...link, shortUrl: "not a url" })).toBe("/l");
+  });
+  it("hostOf shows an origin override's host (dev port), else the domain", () => {
+    const hostOf = hostResolver();
+    expect(hostOf({ domain: "localhost", slug: "x", shortUrl: "http://localhost:3000/d/x" })).toBe(
+      "localhost:3000",
+    );
+    expect(hostOf(link)).toBe("go.acme.com");
+    expect(hostOf({ ...link, shortUrl: "nope" })).toBe("go.acme.com");
+    expect(hostResolver("/l")({ ...link, shortUrl: "https://other.com/x/spring" })).toBe(
+      "go.acme.com",
+    );
   });
 });

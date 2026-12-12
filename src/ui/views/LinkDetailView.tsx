@@ -25,7 +25,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function LinkDetailView({ id }: { id: string }) {
-  const { tenant, can, go, config, viewer, shortUrl, redirectBase } = useShell();
+  const { tenant, can, go, config, viewer, shortUrl, prefixOf, hostOf } = useShell();
   const [editing, setEditing] = React.useState<false | "link" | "rules">(false);
   const query = useQuery({
     queryKey: ["link", tenant, id],
@@ -61,8 +61,8 @@ export function LinkDetailView({ id }: { id: string }) {
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <h1 className="truncate font-mono text-2xl font-semibold tracking-tight">
-              {link.domain}
-              {redirectBase}/<span className="text-accent">{link.slug}</span>
+              {hostOf(link)}
+              {prefixOf(link)}/<span className="text-accent">{link.slug}</span>
             </h1>
             <CopyButton text={short} label="Copy short link" toastMessage="Short link copied" />
           </div>

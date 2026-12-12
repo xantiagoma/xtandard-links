@@ -40,7 +40,12 @@ export interface DemoAppOptions {
   title?: string;
   /** Synthetic click count (default 5000). */
   clicks?: number;
+  /** Where this app listens (`http://localhost:3311`): the dev-shape panel's short-URL origin. */
+  origin?: string;
 }
+
+/** Hosts the short-URL shapes core answers (docs/SHORT_URLS.md), via `X-Forwarded-Host`. */
+const SHAPE_HOSTS = new Set(["acme.test", "www.acme.test", "go.acme.test", "promo.acme.test"]);
 
 const json = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify(data), {
@@ -128,6 +133,51 @@ export async function createDemoApp(options: DemoAppOptions = {}): Promise<DemoA
   });
   const redirectsL = createRedirectHandler({ core, basePath: "/l" });
 
+  // Short-URL shapes, set once on a core (docs/SHORT_URLS.md): a prefix on the main host
+  // (acme.test/s/…), a short domain without one (go.acme.test/…) and a domain with its own
+  // (promo.acme.test/p/…). Its panel (/links-shapes) and redirect handler pass no overrides.
+  const shapesCore = createLinksCore({
+    storage: createMemoryStorage(),
+    analytics: createMemoryAnalytics(),
+    shortUrls: {
+      basePath: "/s",
+      defaultDomain: "acme.test",
+      domains: [
+        { hostname: "go.acme.test", basePath: "" },
+        { hostname: "promo.acme.test", basePath: "/p" },
+      ],
+    },
+  });
+  for (const [slug, domain] of [
+    ["spring", undefined],
+    ["summer", "go.acme.test"],
+    ["autumn", "promo.acme.test"],
+  ] as const) {
+    await shapesCore.createLink({
+      tenant: "acme",
+      url: `https://example.com/${slug}`,
+      slug,
+      ...(domain ? { domain } : {}),
+    });
+  }
+  const panelShapes = createFetchHandler({ core: shapesCore, basePath: `${PANEL_BASE}-shapes` });
+  const redirectsShapes = createRedirectHandler({ core: shapesCore });
+
+  // Local development: links on `localhost`, under /d, at this server's own origin, so the
+  // copied URL works in the browser as is.
+  const devCore = createLinksCore({
+    storage: createMemoryStorage(),
+    analytics: createMemoryAnalytics(),
+    shortUrls: {
+      basePath: "/d",
+      defaultDomain: "localhost",
+      origin: options.origin ?? "http://localhost:3000",
+    },
+  });
+  await devCore.createLink({ tenant: "acme", url: "https://example.com/dev", slug: "spring" });
+  const panelDev = createFetchHandler({ core: devCore, basePath: `${PANEL_BASE}-dev` });
+  const redirectsDev = createRedirectHandler({ core: devCore });
+
   async function fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -136,6 +186,15 @@ export async function createDemoApp(options: DemoAppOptions = {}): Promise<DemoA
     if (path === `${PANEL_BASE}-l` || path.startsWith(`${PANEL_BASE}-l/`)) {
       return panelL.fetch(request);
     }
+    for (const [base, handler] of [
+      [`${PANEL_BASE}-shapes`, panelShapes],
+      [`${PANEL_BASE}-dev`, panelDev],
+    ] as const) {
+      if (path === base || path.startsWith(`${base}/`)) return handler.fetch(request);
+    }
+    const forwardedHost = request.headers.get("x-forwarded-host")?.toLowerCase();
+    if (forwardedHost && SHAPE_HOSTS.has(forwardedHost)) return redirectsShapes.fetch(request);
+    if (path.startsWith("/d/")) return redirectsDev.fetch(request);
     if (path.startsWith("/l/")) return redirectsL.fetch(request);
     if (path === "/" && !request.headers.get("x-forwarded-host")) {
       return Response.redirect(new URL(`${PANEL_BASE}/`, url), 302);
@@ -177,6 +236,10 @@ export async function createDemoApp(options: DemoAppOptions = {}): Promise<DemoA
     async close() {
       await redirects.close();
       await redirectsL.close();
+      await redirectsShapes.close();
+      await redirectsDev.close();
+      await shapesCore.close();
+      await devCore.close();
       await core.close();
     },
   };

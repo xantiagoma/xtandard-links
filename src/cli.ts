@@ -27,7 +27,8 @@ import type { ConnectionInfo } from "@xtandard/kit/adapters/node";
 import { LINKS_ACTIONS, type LinksAction } from "./authorization/contract.ts";
 import { createLinksCore, publicLink, type ImportConflictPolicy, type LinksCore } from "./core.ts";
 import { shortUrl } from "./qr.ts";
-import { DEFAULT_TENANT, type Link } from "./schema.ts";
+import { DEFAULT_TENANT, type Domain, type Link } from "./schema.ts";
+import type { ShortUrlsOptions } from "./short-urls.ts";
 import type { LinksStorage } from "./storage/contract.ts";
 import { VERSION } from "./version.ts";
 
@@ -147,25 +148,60 @@ const list = (value: string | undefined): string[] | undefined =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/**
+ * The short-URL shape from the environment: `SHORT_URL_BASE_PATH` (or its old name
+ * `REDIRECT_BASE_PATH`), `DOMAINS` (comma-separated, registered on first use),
+ * `SHORT_URL_PROTOCOL` (`http` | `https`) and `SHORT_URL_ORIGIN`. With the default
+ * domain `localhost` and no origin set, short URLs carry the server's port
+ * (`http://localhost:3000/…`), as `serve` listens.
+ */
+function shortUrlsFromEnv(
+  defaultDomain = env("DEFAULT_DOMAIN"),
+  port = env("PORT", "3000"),
+): ShortUrlsOptions {
+  const basePath = env("SHORT_URL_BASE_PATH") || env("REDIRECT_BASE_PATH");
+  const domains = list(env("DOMAINS"));
+  const protocol = env("SHORT_URL_PROTOCOL")?.replace(/:$/, "").toLowerCase();
+  if (protocol && protocol !== "http" && protocol !== "https") {
+    throw new Error(`SHORT_URL_PROTOCOL must be "http" or "https" (got "${protocol}").`);
+  }
+  const origin =
+    env("SHORT_URL_ORIGIN") ||
+    (defaultDomain?.toLowerCase() === "localhost" ? `http://localhost:${port}` : undefined);
+  return {
+    ...(basePath ? { basePath } : {}),
+    ...(domains?.length ? { domains } : {}),
+    ...(origin ? { origin } : {}),
+    ...(protocol ? { protocol: `${protocol}:` as "http:" | "https:" } : {}),
+  };
+}
+
+// The CLI's core and its domain records, so printed short URLs honour each domain's prefix.
+let cliCore: LinksCore | undefined;
+let cliDomains = new Map<string, Domain>();
+
 /** A core over the env-configured storage. */
 async function makeCore(): Promise<LinksCore> {
   const storage = await buildStorage();
   const defaultDomain = env("DEFAULT_DOMAIN");
-  return createLinksCore({
+  cliCore = createLinksCore({
     storage,
     counterFlushMs: 0,
     ...(defaultDomain ? { defaultDomain } : {}),
+    shortUrls: shortUrlsFromEnv(),
   });
+  cliDomains = new Map((await cliCore.listDomains()).map((d) => [d.hostname, d]));
+  return cliCore;
 }
 
 const tenantOf = (flags: Flags) => str(flags, "tenant") ?? env("TENANT", DEFAULT_TENANT);
 
 const pad = (s: string, n: number) => (s.length >= n ? s : s + " ".repeat(n - s.length));
 
-/** A link's short URL, under `REDIRECT_BASE_PATH` when set (as `serve` mounts it). */
+/** A link's short URL, as `serve` mounts it (the env's shape, each domain's own prefix). */
 function shortUrlOf(link: Pick<Link, "domain" | "slug">): string {
-  const basePath = env("REDIRECT_BASE_PATH");
-  return shortUrl(link, basePath ? { basePath } : {});
+  if (cliCore) return cliCore.shortUrl(link, cliDomains.get(link.domain));
+  return shortUrl(link, { basePath: shortUrlsFromEnv().basePath ?? "" });
 }
 
 function formatLink(link: Link): string {
@@ -255,11 +291,18 @@ Environment variables
     LIBSQL_URL | STORAGE_LIBSQL_URL, LIBSQL_AUTH_TOKEN                       (driver: libsql)
   Links:
     DEFAULT_DOMAIN              Shared domain for links that name none (serve default: localhost).
+    DOMAINS                     More shared domains, comma-separated, registered on first use.
+    SHORT_URL_BASE_PATH         Serve short links under this prefix (e.g. /l); also on any host,
+                                looked up on DEFAULT_DOMAIN. Old name: REDIRECT_BASE_PATH.
+    SHORT_URL_PROTOCOL          http|https for printed/shown short URLs (default https; http for
+                                localhost and IPs).
+    SHORT_URL_ORIGIN            Public origin of short URLs on DEFAULT_DOMAIN when it differs
+                                (default for localhost: http://localhost:$PORT).
     TENANT                      Default tenant for CLI commands.
   Server  (\`serve\` / standalone):
     PORT            3000        Port to listen on (or --port).
     BASE_PATH       /links      Panel mount path (or --base-path).
-    REDIRECT_BASE_PATH          Also serve links under this prefix on any host (e.g. /l).
+    TRUST_FORWARDED_PREFIX 1|true  Honour X-Forwarded-Prefix from a prefix-stripping proxy.
     TITLE                       Navbar wordmark.
     LOGO_URL                    Logo image URL.
     READONLY        1|true      Block all mutating operations.
@@ -638,7 +681,7 @@ async function serve(flags: Flags): Promise<number> {
   const logoUrl = env("LOGO_URL");
   const readonly = isTruthy(env("READONLY"));
   const viewerSecret = env("VIEWER_SECRET") || env("PORTAL_SECRET");
-  const redirectBasePath = env("REDIRECT_BASE_PATH");
+  const trustForwardedPrefix = isTruthy(env("TRUST_FORWARDED_PREFIX"));
 
   const [{ createFetchHandler }, { createRedirectHandler }, { normalizeBasePath }] =
     await Promise.all([
@@ -653,7 +696,13 @@ async function serve(flags: Flags): Promise<number> {
     err("[xtandard/links] AUTH_MODE=none — do NOT expose this publicly without authentication.\n");
   }
   const basePath = normalizeBasePath(basePathRaw);
-  const core = createLinksCore({ storage, readonly, defaultDomain });
+  // The short-URL shape, set once: the panel and the redirect handler both read it from the core.
+  const core = createLinksCore({
+    storage,
+    readonly,
+    defaultDomain,
+    shortUrls: shortUrlsFromEnv(defaultDomain, String(port)),
+  });
   const panel = createFetchHandler({
     core,
     basePath,
@@ -663,7 +712,6 @@ async function serve(flags: Flags): Promise<number> {
     authorization,
     ...(logoUrl ? { logoUrl } : {}),
     ...(viewerSecret ? { portal: { secret: viewerSecret } } : {}),
-    ...(redirectBasePath ? { redirectBasePath } : {}),
   });
   const visitorSalt = env("VISITOR_SALT");
   const redirects = createRedirectHandler({
@@ -672,7 +720,7 @@ async function serve(flags: Flags): Promise<number> {
     // A shared salt keeps unique visitors, A/B stickiness and deferred fingerprints stable
     // across instances and restarts (the default is random per process).
     ...(visitorSalt ? { privacy: { salt: visitorSalt } } : {}),
-    ...(redirectBasePath ? { basePath: redirectBasePath } : {}),
+    ...(trustForwardedPrefix ? { trustForwardedPrefix } : {}),
   });
   // Make sure the default domain exists so the first link works out of the box.
   await core.listDomains();

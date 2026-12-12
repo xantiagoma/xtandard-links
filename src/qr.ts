@@ -15,6 +15,7 @@
 
 import { encode } from "uqr";
 import type { Link } from "./schema.ts";
+import { buildShortUrl } from "./short-urls.ts";
 
 /** Error-correction level: recovers ~7% (L), 15% (M), 25% (Q) or 30% (H) damage. */
 export type QrEcc = "L" | "M" | "Q" | "H";
@@ -101,25 +102,12 @@ export interface ShortUrlOptions {
   basePath?: string;
 }
 
-const isLocalHost = (host: string) =>
-  host === "localhost" ||
-  host.endsWith(".localhost") ||
-  /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
-  host.startsWith("[");
-
 /** The public short URL of a link (`https://go.acme.com/launch`). */
 export function shortUrl(
   link: Pick<Link, "domain" | "slug">,
   options: ShortUrlOptions = {},
 ): string {
-  const host = link.domain.replace(/:\d+$/, "");
-  const protocol = options.protocol ?? (isLocalHost(host) ? "http:" : "https:");
-  const base = options.basePath ? `/${options.basePath.replace(/^\/+|\/+$/g, "")}` : "";
-  const path = link.slug
-    .split("/")
-    .map((s) => encodeURIComponent(s))
-    .join("/");
-  return `${protocol}//${link.domain}${base}/${path}`;
+  return buildShortUrl(link, options);
 }
 
 /** The URL a link's QR code encodes: its short URL with `?qr=1` (counted as a QR scan). */

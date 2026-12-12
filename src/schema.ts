@@ -83,6 +83,12 @@ export interface Domain {
   hostname: string;
   /** Owning tenant; unset = shared domain any tenant may use. */
   tenant?: string;
+  /**
+   * Path prefix links on this domain are served under (`"/l"` → `{hostname}/l/{slug}`),
+   * overriding the core's `shortUrls.basePath` for this domain; `""` serves them at
+   * the root. Unset = the shared prefix.
+   */
+  basePath?: string;
   /** Where the bare domain (`/`) redirects. Unset = fall through / 404. */
   rootUrl?: string;
   /** Where unknown slugs redirect. Unset = 404 page / fall through. */

@@ -513,6 +513,7 @@
     "examples:bun": "bun scripts/example.ts bun",
     "examples:conversions": "bun scripts/example.ts conversions",
     "examples:deep-links": "bun scripts/example.ts deep-links",
+    "examples:short-urls": "bun scripts/example.ts short-urls",
     "examples:storage-drivers": "bun scripts/example.ts storage-drivers",
     "examples:react-embed": "bun scripts/example.ts react-embed",
     "release": "changelogen --release --push --no-open --no-github",

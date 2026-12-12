@@ -20,6 +20,12 @@
 export * from "./schema.ts";
 export * from "./core.ts";
 export * from "./redirect.ts";
+export {
+  basePathFor,
+  type DomainSeed,
+  type ShortUrlsConfig,
+  type ShortUrlsOptions,
+} from "./short-urls.ts";
 export * from "./resolver.ts";
 export * from "./rules.ts";
 export * from "./destination.ts";

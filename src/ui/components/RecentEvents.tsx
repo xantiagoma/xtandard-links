@@ -121,12 +121,12 @@ function EventRow({
   link?: PublicLink;
   showLink: boolean;
 }) {
-  const { redirectBase } = useShell();
+  const { prefixOf, hostOf } = useShell();
   const linkCell = showLink ? (
     <td className="max-w-[200px] truncate px-3 py-2 font-mono text-[12px]">
       {link
-        ? `${link.domain}${redirectBase}/${link.slug}`
-        : `${event.domain}${redirectBase}/${event.slug}`}
+        ? `${hostOf(link)}${prefixOf(link)}/${link.slug}`
+        : `${event.domain}${prefixOf(event)}/${event.slug}`}
     </td>
   ) : null;
   const when = (
