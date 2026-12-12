@@ -13,7 +13,16 @@
  * ```
  *
  * Actions: `link.created|updated|deleted`, `domain.created|updated|deleted`,
- * `tenant.upserted|deleted`, `lead.created`, `sale.created`.
+ * `tenant.upserted|deleted`, `lead.created`, `sale.created`. If your audit core
+ * has a typed catalog, merge {@link LINKS_AUDIT_ACTIONS} into it so these
+ * actions are accepted:
+ *
+ * ```ts
+ * import { defineActions } from "@xtandard/audit";
+ * import { LINKS_AUDIT_ACTIONS } from "@xtandard/links/bridges/audit";
+ *
+ * const actions = defineActions({ ...mine, ...LINKS_AUDIT_ACTIONS });
+ * ```
  *
  * @module
  */
@@ -21,16 +30,82 @@
 import type { AfterEvent, LinksHooks } from "../hooks/contract.ts";
 import type { Actor, JsonObject } from "../schema.ts";
 
+/**
+ * What the bridge passes to {@link AuditRecorder.record}. `tenant` is always
+ * set; it is optional here, and `metadata` is `unknown`, only so a core typed
+ * with `defineActions` (`AuditCore<typeof actions>`) is accepted as is.
+ */
+export interface AuditRecordInput {
+  tenant?: string;
+  action: string;
+  occurredAt?: string | Date;
+  actor?: { id: string; type?: string; name?: string; email?: string };
+  targets?: { type: string; id: string; name?: string }[];
+  metadata?: unknown;
+}
+
 /** The slice of `@xtandard/audit`'s core this bridge needs. */
 export interface AuditRecorder {
-  record(input: {
-    tenant: string;
-    action: string;
-    occurredAt?: string;
-    actor?: { id: string; type?: string; name?: string; email?: string };
-    targets?: { type: string; id: string; name?: string }[];
-    metadata?: JsonObject;
-  }): Promise<unknown>;
+  record(input: AuditRecordInput): Promise<unknown>;
+}
+
+/** Every action this bridge records (without the `prefix`). */
+export type LinksAuditAction = AfterEvent["type"];
+
+/**
+ * One action's spec in an `@xtandard/audit` catalog. Structurally compatible
+ * with audit's `ActionSpec`, so a catalog spreads into `defineActions`.
+ */
+export interface LinksAuditActionSpec {
+  description: string;
+  /** UI grouping label. */
+  group: string;
+  /** Target types the action carries. */
+  targets: string[];
+}
+
+const spec = (description: string, target: string): LinksAuditActionSpec => ({
+  description,
+  group: "links",
+  targets: [target],
+});
+
+/**
+ * The `@xtandard/audit` action catalog for {@link auditBridge} with the
+ * default (empty) `prefix`. Spread it into `defineActions` next to your own
+ * actions; with a `prefix`, use {@link linksAuditActions} instead.
+ */
+export const LINKS_AUDIT_ACTIONS: Record<LinksAuditAction, LinksAuditActionSpec> = {
+  "link.created": spec("A short link was created", "link"),
+  "link.updated": spec("A short link was changed", "link"),
+  "link.deleted": spec("A short link was deleted", "link"),
+  "domain.created": spec("A domain was added", "domain"),
+  "domain.updated": spec("A domain was changed", "domain"),
+  "domain.deleted": spec("A domain was removed", "domain"),
+  "tenant.upserted": spec("A tenant was created or changed", "tenant"),
+  "tenant.deleted": spec("A tenant was deleted", "tenant"),
+  "lead.created": spec("A lead was attributed to a link", "link"),
+  "sale.created": spec("A sale was attributed to a link", "link"),
+};
+
+/**
+ * The catalog for an {@link auditBridge} created with `prefix`: the same specs
+ * as {@link LINKS_AUDIT_ACTIONS}, keyed `${prefix}${action}`.
+ *
+ * ```ts
+ * const actions = defineActions({ ...mine, ...linksAuditActions("links.") });
+ * auditBridge({ audit: createAuditCore({ storage, actions }), prefix: "links." });
+ * ```
+ */
+export function linksAuditActions<const P extends string = "">(
+  prefix: P = "" as P,
+): Record<`${P}${LinksAuditAction}`, LinksAuditActionSpec> {
+  return Object.fromEntries(
+    Object.entries(LINKS_AUDIT_ACTIONS).map(([action, s]) => [
+      `${prefix}${action}`,
+      { ...s, targets: [...s.targets] },
+    ]),
+  ) as Record<`${P}${LinksAuditAction}`, LinksAuditActionSpec>;
 }
 
 /** Options for {@link auditBridge}. */
@@ -59,7 +134,7 @@ export function auditBridge(options: AuditBridgeOptions): LinksHooks {
   const systemTenant = options.systemTenant ?? "default";
   const onError =
     options.onError ?? ((e: unknown) => console.warn("[@xtandard/links] audit bridge:", e));
-  const record = async (input: Parameters<AuditRecorder["record"]>[0]) => {
+  const record = async (input: AuditRecordInput & { tenant: string; metadata?: JsonObject }) => {
     try {
       await options.audit.record({ ...input, action: `${prefix}${input.action}` });
     } catch (error) {

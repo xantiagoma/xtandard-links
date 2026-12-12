@@ -156,6 +156,27 @@ included (`event.bot`); nothing is recorded (so nothing is tapped) with `ingesto
   `tenant.upserted|deleted`, `lead.created`, `sale.created`. Changes to shared domains are recorded
   under `systemTenant`; a missing actor is recorded as `{ id: "system", type: "system" }`.
 
+  If your audit core has a typed catalog (`defineActions`), it rejects actions it doesn't know, so
+  merge the bridge's catalog into yours instead of copying the names by hand.
+  `LINKS_AUDIT_ACTIONS` lists every action above (with a description, the `links` group and its
+  target type); with a `prefix`, use `linksAuditActions(prefix)`:
+
+  ```ts
+  import { createAuditCore, defineActions } from "@xtandard/audit";
+  import {
+    auditBridge,
+    LINKS_AUDIT_ACTIONS,
+    linksAuditActions,
+  } from "@xtandard/links/bridges/audit";
+
+  const actions = defineActions({ ...mine, ...LINKS_AUDIT_ACTIONS });
+  const audit = createAuditCore({ storage, actions });
+  createLinksCore({ storage, hooks: [auditBridge({ audit })] });
+
+  // With a prefix, the catalog keys must carry it too:
+  defineActions({ ...mine, ...linksAuditActions("links.") }); // + auditBridge({ audit, prefix: "links." })
+  ```
+
 Separately, the core keeps its own small **operator audit log** in storage (the last
 `auditLogLimit` entries, default 1000, per tenant, plus a global log), readable with
 `core.listAudit(tenant?)` and `GET /api/tenants/:tenant/audit`. The audit bridge is for a durable,

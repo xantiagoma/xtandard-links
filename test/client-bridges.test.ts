@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { auditBridge } from "../src/bridges/audit.ts";
+import { auditBridge, type AuditRecordInput } from "../src/bridges/audit.ts";
 import { webhooksBridge } from "../src/bridges/webhooks.ts";
 import { captureClickId, clearClickId, getClickId } from "../src/client.ts";
 import { clickRequest, createTestLinks } from "../src/testing.ts";
@@ -109,12 +109,7 @@ describe("bridges", () => {
   });
 
   test("audit bridge records actions with actors, targets and changed fields", async () => {
-    const recorded: {
-      tenant: string;
-      action: string;
-      actor?: { id: string };
-      metadata?: Record<string, unknown>;
-    }[] = [];
+    const recorded: AuditRecordInput[] = [];
     const { core } = createTestLinks({
       hooks: auditBridge({ audit: { record: async (e) => void recorded.push(e) } }),
     });
@@ -130,7 +125,9 @@ describe("bridges", () => {
       "link.updated",
     ]);
     expect(recorded[2]?.actor?.id).toBe("u2");
-    expect(recorded[2]?.metadata?.changed).toEqual(["title"]);
+    expect((recorded[2]?.metadata as { changed?: string[] } | undefined)?.changed).toEqual([
+      "title",
+    ]);
     expect(recorded[0]?.actor?.id).toBe("system");
   });
 });
