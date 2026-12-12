@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.4.0
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.3.0...v0.4.0)
+
+A minor release: the audit bridge exports its action catalog, so a typed `@xtandard/audit` core
+accepts the bridge's actions without copying their names by hand, and actor-less changes are now
+recorded as `system:links`. It also includes a small type change to `AuditRecorder`; see
+**Migration**.
+
+### Features
+
+- **`LINKS_AUDIT_ACTIONS`** (`@xtandard/links/bridges/audit`): every action the audit bridge records
+  (`link.*`, `domain.*`, `tenant.*`, `lead.created`, `sale.created`), each with a description, the
+  `links` group and its target type. It is structurally compatible with `@xtandard/audit`'s
+  `ActionSpec`, so it spreads into a catalog: `defineActions({ ...mine, ...LINKS_AUDIT_ACTIONS })`.
+  A strict audit core (one with a catalog) rejects unknown actions, so this replaces copying the
+  names by hand. The `LinksAuditAction` type is the union of those names.
+  It satisfies `@xtandard/audit` 0.3.0's shared `AuditActionSpecs` type (checked in CI), while the
+  bridge still has no dependency on audit.
+- **`linksAuditActions(prefix)`**: the same catalog keyed `${prefix}${action}`, for
+  `auditBridge({ audit, prefix })`.
+- **A typed audit core is accepted as is**: `auditBridge({ audit })` now takes an
+  `AuditCore<typeof actions>` without a cast (before, it was a type error).
+- **`LINKS_SYSTEM_ACTOR` and `systemActor`**: `@xtandard/audit` rejects events without an actor, so
+  a change made without one (a script, a job, the CLI) is recorded as
+  `{ id: "system:links", type: "system", name: "@xtandard/links" }`, matching the other ecosystem
+  bridges. Pass `systemActor` to use your own, or `false` to leave it out so the audit log's
+  ambient context actor applies.
+
+### Migration
+
+- **`AuditRecorder.record`'s input is now `AuditRecordInput`**: `tenant` is typed optional (the
+  bridge always sets it) and `metadata` is `unknown`, which lets typed audit cores through. A
+  hand-written recorder that relies on `tenant: string` or reads `metadata` fields directly needs a
+  `?? ""` / a narrowing cast. Nothing changes at runtime.
+- **The system actor's id changes from `system` to `system:links`** (it also gains
+  `name: "@xtandard/links"`). If you filter the audit log for `actor.id === "system"`, match
+  `system:links` too, or pass `systemActor: { id: "system", type: "system" }` to keep the old one.
+
+### Documentation
+
+- `docs/HOOKS.md`: merging the bridge's catalog into `defineActions`, with and without a prefix.
+
 ## v0.3.0
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.2.0...v0.3.0)
