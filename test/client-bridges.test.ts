@@ -125,9 +125,7 @@ describe("bridges", () => {
       "link.updated",
     ]);
     expect(recorded[2]?.actor?.id).toBe("u2");
-    expect((recorded[2]?.metadata as { changed?: string[] } | undefined)?.changed).toEqual([
-      "title",
-    ]);
+    expect(recorded[2]?.metadata?.changed).toEqual(["title"]);
     expect(recorded[0]?.actor).toEqual({
       id: "system:links",
       type: "system",

@@ -1,10 +1,12 @@
 import {
   createAuditCore,
+  createRecorder,
   defineActions,
   type AuditActionSpecs,
   type AuditCore,
 } from "@xtandard/audit";
 import { createMemoryStorage as createAuditMemoryStorage } from "@xtandard/audit/storage/memory";
+import * as v from "valibot";
 import { describe, expect, test } from "vitest";
 import {
   auditBridge,
@@ -128,5 +130,47 @@ describe("audit bridge action catalog", () => {
     expect(errors).toEqual([]);
     const page = await audit.query({ tenant: "acme" });
     expect(page.items[0]?.actor).toMatchObject({ id: "system:links", type: "system" });
+  });
+
+  test("takes a typed createAuditCore and a buffered createRecorder (sync record) with no cast", async () => {
+    const actions = defineActions({
+      "invoice.paid": { metadata: v.object({ amount: v.number() }), targets: ["invoice"] },
+      ...LINKS_AUDIT_ACTIONS,
+    });
+    const core = createAuditCore({ storage: createAuditMemoryStorage(), actions });
+    const recorder = createRecorder(core, { flushIntervalMs: 0 });
+    const errors: unknown[] = [];
+    // Both type-check as AuditRecorder as is: core.record → Promise, recorder.record → void.
+    auditBridge({ audit: core });
+    const { core: links } = createTestLinks({
+      hooks: auditBridge({ audit: recorder, onError: (e) => errors.push(e) }),
+    });
+    await links.createLink({ tenant: "acme", url: "https://example.com" }, { actor: { id: "u1" } });
+    await recorder.close();
+    expect(errors).toEqual([]);
+    const page = await core.query({ tenant: "acme" });
+    expect(page.items.map((e) => e.action)).toEqual(["link.created"]);
+    expect(page.items[0]?.metadata).toMatchObject({ domain: "sho.rt", url: "https://example.com" });
+  });
+
+  test("a sync recorder that throws goes to onError; a sync one that returns is not awaited", async () => {
+    const errors: unknown[] = [];
+    const seen: string[] = [];
+    const boom = new Error("invalid");
+    for (const audit of [
+      {
+        record: () => {
+          throw boom;
+        },
+      },
+      { record: (e: { action: string }) => void seen.push(e.action) },
+    ]) {
+      const { core } = createTestLinks({
+        hooks: auditBridge({ audit, onError: (e) => errors.push(e) }),
+      });
+      await core.createLink({ tenant: "acme", url: "https://example.com" });
+    }
+    expect(errors).toEqual([boom]);
+    expect(seen).toEqual(["link.created"]);
   });
 });

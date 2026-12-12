@@ -141,7 +141,10 @@ included (`event.bot`); nothing is recorded (so nothing is tapped) with `ingesto
 
 - **`@xtandard/links/bridges/audit`**: record every control-plane change and conversion in a
   per-tenant audit log your customers can see, through `@xtandard/audit` (structurally typed:
-  anything with `record({ tenant, action, actor, targets, metadata })`).
+  anything with `record({ tenant, action, actor, targets, metadata })`). Pass an `AuditCore` (typed
+  or not), or a buffered `createRecorder(core)`: its `record` returns `void` and throws synchronously
+  on invalid input. The bridge awaits `record` only when it returns a promise, and either way
+  failures go to `onError`.
 
   ```ts
   import { auditBridge } from "@xtandard/links/bridges/audit";
