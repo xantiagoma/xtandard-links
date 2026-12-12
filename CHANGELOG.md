@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`privacy.ip: "truncate"` on compressed IPv6.** The truncation dropped the `::` gap, so
+  `2001:db8::1` was stored as `2001:db8:1::`, which kept the last group and named a different
+  network. It now expands the address first and stores the first three groups (`2001:db8:0::`).
+  An IPv4-mapped address (`::ffff:192.0.2.128`) truncates as IPv4 (`::ffff:192.0.2.0`) instead of
+  being kept almost whole. Addresses that were never compressed truncate as before, and stored
+  values stay readable. `truncateIp` is exported with the same fix.
+
+### Changed
+
+- **The bot, user-agent, client-IP, IP-privacy and geo helpers come from
+  `@xtandard/kit/server/request-meta`** (`@xtandard/kit` `^0.1.3`), shared with
+  `@xtandard/events`. Every exported name and signature is unchanged, and so is the behaviour,
+  apart from the fix above.
+  - `isBot`, `isPreviewBot`, `parseUserAgent`, `dailySalt`, `truncateIp` and `optedOut` are
+    re-exports.
+  - `clientIp(request)` is the kit's `clientIp` with `trustProxy: true`. An empty forwarding header
+    now falls through to the next one.
+  - `protectIp` and `visitorHash` produce byte-identical hashes (pinned by a test).
+  - The geo resolvers read headers and `request.cf` through the kit; the continent table and
+    `normalizeGeo` stay in links.
+
 ## v0.2.0
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.1.2...v0.2.0)
