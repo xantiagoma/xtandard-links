@@ -118,6 +118,20 @@ describe("delegated per-tenant authorization", () => {
     }),
   });
 
+  test("GET /api/tenants denied on '*' with nothing visible is 403, even with no tenants", async () => {
+    const { call, core } = setup(options());
+    // No tenants at all (links does not need tenant records): 403, not 200 [].
+    expect((await call("GET", "/api/tenants", { "x-tenants": "acme" })).status).toBe(403);
+    await core.upsertTenant({ key: "beta" });
+    // Tenants exist, none visible: 403.
+    expect((await call("GET", "/api/tenants", { "x-tenants": "acme" })).status).toBe(403);
+    // Some visible: 200 with the filtered list.
+    await core.upsertTenant({ key: "acme" });
+    const res = await call("GET", "/api/tenants", { "x-tenants": "acme" });
+    expect(res.status).toBe(200);
+    expect(res.data.map((t: Json) => t.key)).toEqual(["acme"]);
+  });
+
   test("resources carry the tenant; the tenant list is filtered per tenant", async () => {
     const { call, core } = setup(options());
     await core.upsertTenant({ key: "acme" });

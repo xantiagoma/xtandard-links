@@ -73,12 +73,12 @@ The SPA page itself also receives the static part (`title`, `basePath`, `readonl
 
 ## Tenants
 
-| Route                         | Action          | Notes                                                                  |
-| ----------------------------- | --------------- | ---------------------------------------------------------------------- |
-| `GET /api/tenants`            | `tenant:read`   | `Tenant[]` sorted by key; per-tenant filtered when `"*"` is denied     |
-| `GET /api/tenants/:tenant`    | `tenant:read`   | `Tenant` or 404                                                        |
-| `PUT /api/tenants/:tenant`    | `tenant:update` | Body `{ name?, metadata? }`; creates or updates; returns `Tenant`      |
-| `DELETE /api/tenants/:tenant` | `tenant:delete` | Deletes the tenant, all its links and its own domains → `{ ok: true }` |
+| Route                         | Action          | Notes                                                                                    |
+| ----------------------------- | --------------- | ---------------------------------------------------------------------------------------- |
+| `GET /api/tenants`            | `tenant:read`   | `Tenant[]` sorted by key; per-tenant filtered when `"*"` is denied (403 if none visible) |
+| `GET /api/tenants/:tenant`    | `tenant:read`   | `Tenant` or 404                                                                          |
+| `PUT /api/tenants/:tenant`    | `tenant:update` | Body `{ name?, metadata? }`; creates or updates; returns `Tenant`                        |
+| `DELETE /api/tenants/:tenant` | `tenant:delete` | Deletes the tenant, all its links and its own domains → `{ ok: true }`                   |
 
 `Tenant = { key, name?, metadata?, createdAt, updatedAt }`. Tenants are also created implicitly by
 their first link.

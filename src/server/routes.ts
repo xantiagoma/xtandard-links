@@ -389,9 +389,9 @@ export function createApiHandler(
             visible.push(t);
           }
         }
-        return visible.length || all.length === 0
-          ? json(visible)
-          : error(403, "Forbidden", { action: "tenant:read" });
+        // Denied on "*": the filtered list when some tenant is visible, else 403, the same as
+        // every other xtandard panel (also when there are no tenants at all).
+        return visible.length ? json(visible) : error(403, "Forbidden", { action: "tenant:read" });
       },
     },
     {
