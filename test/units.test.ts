@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   buildAppleAppSiteAssociation,
   buildDestination,
+  clientIp,
   cloudflareGeo,
   continentOf,
   createClickIngestor,
@@ -177,6 +178,38 @@ describe("geo and privacy", () => {
     const h1 = await protectIp("1.2.3.4", { ip: "hash", salt: "s" }, at);
     expect(h1).toMatch(/^[0-9a-f]{32}$/);
     expect(await protectIp("1.2.3.4", { ip: "hash", salt: "s" }, at + 86_400_000)).not.toBe(h1);
+  });
+
+  test("stored hashes are byte-identical to 0.2.0 (pinned; now computed by the kit)", async () => {
+    // Values computed with the pre-kit implementation (links 0.2.0, src/clicks/privacy.ts).
+    const at = Date.UTC(2026, 5, 1, 12);
+    expect(await protectIp("203.0.113.42", { ip: "hash", salt: "pinned-secret" }, at)).toBe(
+      "37d4dbde5b1ba2a03114fb697496ef5b",
+    );
+    expect(await protectIp("2001:db8:85a3::7334", { ip: "hash", salt: "s" }, at)).toBe(
+      "a18571c0dea7d9ac59ea716be83960b9",
+    );
+    expect(
+      await visitorHash(
+        { ip: "203.0.113.42", userAgent: "Mozilla/5.0 pinned", tenant: "acme" },
+        { salt: "pinned-secret" },
+        at,
+      ),
+    ).toBe("d469888dfa50ed61444eca06");
+  });
+
+  test("truncateIp expands compressed IPv6 first (fixed: kept the last hextet)", () => {
+    expect(truncateIp("2001:db8::1")).toBe("2001:db8:0::"); // was "2001:db8:1::"
+    expect(truncateIp("::ffff:192.0.2.128")).toBe("::ffff:192.0.2.0");
+    expect(truncateIp("203.0.113.42")).toBe("203.0.113.0");
+  });
+
+  test("clientIp reads the forwarding headers (links' behaviour)", () => {
+    const req = (headers: Record<string, string>) => new Request("https://x", { headers });
+    expect(clientIp(req({ "x-forwarded-for": "1.1.1.1, 10.0.0.1" }))).toBe("1.1.1.1");
+    expect(clientIp(req({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "1.1.1.1" }))).toBe("2.2.2.2");
+    expect(clientIp(req({ "cf-connecting-ip": " 4.4.4.4 " }))).toBe("4.4.4.4");
+    expect(clientIp(req({}))).toBeUndefined();
   });
 
   test("visitor hash is daily and tenant-scoped", async () => {

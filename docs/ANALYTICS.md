@@ -167,12 +167,12 @@ createRedirectHandler({
 });
 ```
 
-| `ip`       | Stored                                                         |
-| ---------- | -------------------------------------------------------------- |
-| `drop`     | nothing                                                        |
-| `truncate` | IPv4 with the last octet zeroed; IPv6 keeps the first 3 groups |
-| `hash`     | a daily-salted SHA-256, truncated                              |
-| `full`     | the IP as-is (personal data under GDPR: you own that decision) |
+| `ip`       | Stored                                                                 |
+| ---------- | ---------------------------------------------------------------------- |
+| `drop`     | nothing                                                                |
+| `truncate` | IPv4 with the last octet zeroed; IPv6 keeps the first 3 groups (`/48`) |
+| `hash`     | a daily-salted SHA-256, truncated                                      |
+| `full`     | the IP as-is (personal data under GDPR: you own that decision)         |
 
 **Visitor hash.** `daily-hash` derives `visitor` from `SHA-256(salt + UTC date, tenant, IP, user
 agent)`: unique visitors are countable within a day without storing IPs, and the hash cannot be
