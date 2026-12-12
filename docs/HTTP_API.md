@@ -202,7 +202,7 @@ written and rows carry no `link`.
 | Query           | Default        | Notes                                                                                                                                   |
 | --------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `from`          | `to` − 30 days | inclusive                                                                                                                               |
-| `to`            | now            | exclusive                                                                                                                               |
+| `to`            | now            | exclusive (the default includes the current millisecond)                                                                                |
 | `interval`      | `day`          | `hour` · `day` · `none` (no timeseries)                                                                                                 |
 | `groupBy`       | —              | `link` `domain` `country` `continent` `city` `device` `os` `browser` `referrer` `utm_source` `utm_medium` `utm_campaign` `qr` `variant` |
 | `linkIds`       | —              | comma-separated link ids                                                                                                                |

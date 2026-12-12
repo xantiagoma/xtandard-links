@@ -297,7 +297,9 @@ export function createApiHandler(
     const q = url.searchParams;
     const issues: { path: string; message: string }[] = [];
     const now = core.now();
-    const to = q.get("to") ?? new Date(now).toISOString();
+    // `to` is exclusive: by default, up to and including the current millisecond, so a click
+    // recorded at `now` (same millisecond as the query) is counted.
+    const to = q.get("to") ?? new Date(now + 1).toISOString();
     const from = q.get("from") ?? new Date(Date.parse(to) - 30 * 86_400_000).toISOString();
     if (Number.isNaN(Date.parse(from))) issues.push({ path: "query.from", message: "not a date" });
     if (Number.isNaN(Date.parse(to))) issues.push({ path: "query.to", message: "not a date" });
