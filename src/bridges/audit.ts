@@ -12,6 +12,9 @@
  * const core = createLinksCore({ storage, hooks: auditBridge({ audit }) });
  * ```
  *
+ * Changes made without an actor are recorded as {@link LINKS_SYSTEM_ACTOR}
+ * (`systemActor` overrides it).
+ *
  * Actions: `link.created|updated|deleted`, `domain.created|updated|deleted`,
  * `tenant.upserted|deleted`, `lead.created`, `sale.created`. If your audit core
  * has a typed catalog, merge {@link LINKS_AUDIT_ACTIONS} into it so these
@@ -117,16 +120,21 @@ export interface AuditBridgeOptions {
   prefix?: string;
   /** Errors from `record`. Default `console.warn`. */
   onError?: (error: unknown) => void;
+  /**
+   * Actor for changes made without one (scripts, jobs, the CLI):
+   * `@xtandard/audit` rejects events without an actor. Default
+   * {@link LINKS_SYSTEM_ACTOR}; `false` leaves it out, so the audit log's
+   * ambient context actor applies.
+   */
+  systemActor?: NonNullable<AuditRecordInput["actor"]> | false;
 }
 
-const actorOf = (actor: Actor | null | undefined) =>
-  actor
-    ? {
-        id: actor.id,
-        ...(actor.name ? { name: actor.name } : {}),
-        ...(actor.email ? { email: actor.email } : {}),
-      }
-    : { id: "system", type: "system" };
+/** The default {@link AuditBridgeOptions.systemActor}. */
+export const LINKS_SYSTEM_ACTOR: NonNullable<AuditRecordInput["actor"]> = {
+  id: "system:links",
+  type: "system",
+  name: "@xtandard/links",
+};
 
 /** Create the hook. Pass it (or include it in an array) as the core's `hooks`. */
 export function auditBridge(options: AuditBridgeOptions): LinksHooks {
@@ -134,9 +142,25 @@ export function auditBridge(options: AuditBridgeOptions): LinksHooks {
   const systemTenant = options.systemTenant ?? "default";
   const onError =
     options.onError ?? ((e: unknown) => console.warn("[@xtandard/links] audit bridge:", e));
+  const systemActor = options.systemActor === undefined ? LINKS_SYSTEM_ACTOR : options.systemActor;
+  const actorOf = (actor: Actor | null | undefined): AuditRecordInput["actor"] =>
+    actor
+      ? {
+          id: actor.id,
+          ...(actor.name ? { name: actor.name } : {}),
+          ...(actor.email ? { email: actor.email } : {}),
+        }
+      : systemActor
+        ? { ...systemActor }
+        : undefined;
   const record = async (input: AuditRecordInput & { tenant: string; metadata?: JsonObject }) => {
     try {
-      await options.audit.record({ ...input, action: `${prefix}${input.action}` });
+      const { actor, ...rest } = input;
+      await options.audit.record({
+        ...rest,
+        action: `${prefix}${input.action}`,
+        ...(actor ? { actor } : {}),
+      });
     } catch (error) {
       onError(error);
     }

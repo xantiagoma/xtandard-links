@@ -93,4 +93,29 @@ describe("audit bridge action catalog", () => {
     copy["link.created"].targets.push("x");
     expect(LINKS_AUDIT_ACTIONS["link.created"].targets).toEqual(["link"]);
   });
+
+  test("systemActor: a custom actor, or false to leave it out", async () => {
+    const actors: unknown[] = [];
+    const recorder: AuditRecorder = { record: async (e) => void actors.push(e.actor) };
+    for (const systemActor of [{ id: "system:ops", type: "system" }, false] as const) {
+      const { core } = createTestLinks({ hooks: auditBridge({ audit: recorder, systemActor }) });
+      await core.createLink({ tenant: "acme", url: "https://example.com" });
+    }
+    expect(actors).toEqual([{ id: "system:ops", type: "system" }, undefined]);
+  });
+
+  test("actor-less changes are accepted by a real audit core (system actor by default)", async () => {
+    const audit = createAuditCore({
+      storage: createAuditMemoryStorage(),
+      actions: defineActions({ ...LINKS_AUDIT_ACTIONS }),
+    });
+    const errors: unknown[] = [];
+    const { core } = createTestLinks({
+      hooks: auditBridge({ audit, onError: (e) => errors.push(e) }),
+    });
+    await core.createLink({ tenant: "acme", url: "https://example.com" });
+    expect(errors).toEqual([]);
+    const page = await audit.query({ tenant: "acme" });
+    expect(page.items[0]?.actor).toMatchObject({ id: "system:links", type: "system" });
+  });
 });
