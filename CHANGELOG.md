@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.2.0...v0.3.0)
+
+A minor release because of one behaviour change: on direct Bun / Node deploys the redirect handler
+now gets the client IP from the socket when no forwarding header is set (still dropped by default).
+See **Migration**. Plus privacy fixes to `privacy.ip: "truncate"`, Drizzle MySQL on MariaDB, and the
+request-metadata helpers shared with `@xtandard/events` through `@xtandard/kit`.
 
 ### Behaviour change: the socket IP on direct Bun / Node deploys
 
@@ -48,7 +55,7 @@
 ### Changed
 
 - **The bot, user-agent, client-IP, IP-privacy and geo helpers come from
-  `@xtandard/kit/server/request-meta`** (`@xtandard/kit` `^0.1.3`), shared with
+  `@xtandard/kit/server/request-meta`** (`@xtandard/kit` `^0.1.4`), shared with
   `@xtandard/events`. Every exported name and signature is unchanged, and so is the behaviour,
   apart from the fix above.
   - `isBot`, `isPreviewBot`, `parseUserAgent`, `dailySalt`, `truncateIp` and `optedOut` are
@@ -58,6 +65,11 @@
   - `protectIp` and `visitorHash` produce byte-identical hashes (pinned by a test).
   - The geo resolvers read headers and `request.cf` through the kit; the continent table and
     `normalizeGeo` stay in links.
+
+### Documentation
+
+- The xtandard ecosystem (README, docs home, ecosystem page) adds `@xtandard/permissions` and
+  `@xtandard/events`.
 
 ## v0.2.0
 
