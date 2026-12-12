@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.4.2
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.1...v0.4.2)
+
+A patch release: a hint, and clearer docs, for clicks dropped as bots because the request had no
+(or a non-browser) user agent.
+
+### Fixed
+
+- **`bots: "drop"` no longer drops non-browser clicks silently.** A request with no user agent, or
+  one that isn't a browser's (a bare `fetch` / `new Request`, `curl`, an HTTP library, most e2e and
+  load-test clients), counts as a bot. With `bots: "drop"` its click is not recorded, which is
+  easy to miss in tests. The redirect handler now logs a one-time `console.warn` the first time it
+  drops such a click, naming the user agent. Named crawlers and unfurlers, whose drops are expected,
+  never trigger it, and nothing changes with the default `bots: "flag"`.
+
+### Documentation
+
+- Bots ([Analytics](docs/ANALYTICS.md#bots-and-link-previews)), the click tap, writing a sink,
+  [Testing](docs/TESTING.md), [Hooks](docs/HOOKS.md) and the README now say that a missing or
+  non-browser user agent is a bot, what that means under `"drop"` and `"flag"`, and to send a
+  browser `User-Agent` in tests (`clickRequest()` does by default).
+
 ## v0.4.1
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.0...v0.4.1)
