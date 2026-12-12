@@ -427,7 +427,7 @@ export function AnalyticsPanel({
   extraCards?: { title: string; tabs: BreakdownTab[] }[];
   headerActions?: React.ReactNode;
 }) {
-  const { config } = useShell();
+  const { config, redirectBase } = useShell();
   const caps = config.capabilities;
   const [state, update] = useAnalyticsState();
   const { preset, interval, metric, filters } = state;
@@ -452,7 +452,9 @@ export function AnalyticsPanel({
   const linkMap = React.useMemo(() => new Map((links ?? []).map((l) => [l.id, l])), [links]);
   const linkLabel = (id: string) => {
     const l = linkMap.get(id);
-    return l ? { label: `${l.domain}/${l.slug}`, sub: l.title ?? undefined } : { label: id };
+    return l
+      ? { label: `${l.domain}${redirectBase}/${l.slug}`, sub: l.title ?? undefined }
+      : { label: id };
   };
 
   const onFilter = (dim: AnalyticsDimension, value: string) =>

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useShell } from "../lib/shell.tsx";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { BadgeDollarSign, MousePointerClick, QrCode, UserPlus } from "lucide-react";
 import { listEvents } from "../api.ts";
@@ -120,9 +121,12 @@ function EventRow({
   link?: PublicLink;
   showLink: boolean;
 }) {
+  const { redirectBase } = useShell();
   const linkCell = showLink ? (
     <td className="max-w-[200px] truncate px-3 py-2 font-mono text-[12px]">
-      {link ? `${link.domain}/${link.slug}` : `${event.domain}/${event.slug}`}
+      {link
+        ? `${link.domain}${redirectBase}/${link.slug}`
+        : `${event.domain}${redirectBase}/${event.slug}`}
     </td>
   ) : null;
   const when = (

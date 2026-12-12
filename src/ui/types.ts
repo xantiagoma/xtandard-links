@@ -65,7 +65,11 @@ export type {
 };
 
 /** A link as the API returns it: the password verifier is replaced by a flag. */
-export type PublicLink = Omit<Link, "password"> & { hasPassword: boolean };
+export type PublicLink = Omit<Link, "password"> & {
+  hasPassword: boolean;
+  /** The public short URL, honouring the panel's `redirectBasePath` (servers ≥ 0.4.2). */
+  shortUrl?: string;
+};
 
 /** Actions a viewer token may carry (ADR 0009). */
 export type ViewerAction = "analytics:read" | "link:read" | "link:create" | "link:update" | string;
@@ -75,6 +79,8 @@ export interface LinksConfig {
   title: string;
   logoUrl?: string;
   basePath: string;
+  /** The redirect handler's path prefix (`"/l"`); `""` / absent when links are at the root. */
+  redirectBasePath?: string;
   readonly: boolean;
   authenticated?: boolean;
   principal?: { id: string; email?: string; name?: string; roles?: string[] } | null;

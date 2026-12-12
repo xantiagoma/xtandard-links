@@ -54,7 +54,7 @@ import {
   VIEWER_TOKEN_PREFIX,
   verifyViewerToken,
 } from "../portal.ts";
-import { qrUrl, renderQrSvg, type QrEcc } from "../qr.ts";
+import { qrUrl, renderQrSvg, shortUrl, type QrEcc } from "../qr.ts";
 import {
   DEFAULT_TENANT,
   type Actor,
@@ -343,6 +343,17 @@ export function createApiHandler(
     };
   }
 
+  // The redirect handler's path prefix (`"/l"`), normalized; "" when links are served at the root.
+  const redirectBase = ctx.redirectBasePath
+    ? `/${ctx.redirectBasePath.replace(/^\/+|\/+$/g, "")}`.replace(/^\/$/, "")
+    : "";
+  const shortUrlOptions = redirectBase ? { basePath: redirectBase } : {};
+  /** A link as served: secrets stripped, plus its public `shortUrl` (honours `redirectBasePath`). */
+  const apiLink = (link: Link) => ({
+    ...publicLink(link),
+    shortUrl: shortUrl(link, shortUrlOptions),
+  });
+
   const linkPage = async (rc: RouteContext, tenant: string) => {
     const query = linkQuery(rc.url);
     if (rc.scope?.links) {
@@ -357,13 +368,13 @@ export function createApiHandler(
       const page = all.slice(start, start + limit);
       const last = page[page.length - 1];
       return {
-        links: page.map(publicLink),
+        links: page.map(apiLink),
         total: all.length,
         ...(start + limit < all.length && last ? { nextCursor: last.id } : {}),
       };
     }
     const page = await core.listLinks(tenant, query);
-    return { ...page, links: page.links.map(publicLink) };
+    return { ...page, links: page.links.map(apiLink) };
   };
 
   const routes: Route[] = [
@@ -545,7 +556,7 @@ export function createApiHandler(
         if (denied) return denied;
         const body = await readJsonObject<CreateLinkInput>(rc.request);
         const link = await core.createLink({ ...body, tenant }, { actor: rc.actor });
-        return json(publicLink(link), 201);
+        return json(apiLink(link), 201);
       },
     },
     {
@@ -562,12 +573,15 @@ export function createApiHandler(
           ...query,
           archived: query.archived ?? "all",
         });
-        return new Response(linksToCsv(links.map(publicLink)), {
-          headers: {
-            "content-type": "text/csv; charset=utf-8",
-            "content-disposition": `attachment; filename="${tenant.replace(/[^\w.-]/g, "_")}-links.csv"`,
+        return new Response(
+          linksToCsv(links.map(publicLink), { shortUrl: (l) => shortUrl(l, shortUrlOptions) }),
+          {
+            headers: {
+              "content-type": "text/csv; charset=utf-8",
+              "content-disposition": `attachment; filename="${tenant.replace(/[^\w.-]/g, "_")}-links.csv"`,
+            },
           },
-        });
+        );
       },
     },
     {
@@ -620,7 +634,7 @@ export function createApiHandler(
         });
         return json({
           ...result,
-          rows: result.rows.map((r) => (r.link ? { ...r, link: publicLink(r.link) } : r)),
+          rows: result.rows.map((r) => (r.link ? { ...r, link: apiLink(r.link) } : r)),
         });
       },
     },
@@ -635,7 +649,7 @@ export function createApiHandler(
         const link = await core.getLink(tenant, id);
         if (!link) return error(404, `Link "${id}" does not exist in tenant "${tenant}".`);
         link.clicks = await core.getClickCount(tenant, id);
-        return json(publicLink(link));
+        return json(apiLink(link));
       },
     },
     {
@@ -648,7 +662,7 @@ export function createApiHandler(
         if (denied) return denied;
         const patch = await readJsonObject<UpdateLinkInput & { tenant?: string }>(rc.request);
         delete patch.tenant;
-        return json(publicLink(await core.updateLink(tenant, id, patch, { actor: rc.actor })));
+        return json(apiLink(await core.updateLink(tenant, id, patch, { actor: rc.actor })));
       },
     },
     {
@@ -677,16 +691,13 @@ export function createApiHandler(
         const ecc = q.get("ecc")?.toUpperCase();
         const fg = q.get("fg");
         const bg = q.get("bg");
-        const svg = renderQrSvg(
-          qrUrl(link, ctx.redirectBasePath ? { basePath: ctx.redirectBasePath } : {}),
-          {
-            ...(intParam(q.get("size")) !== undefined ? { size: intParam(q.get("size")) } : {}),
-            ...(q.get("margin") !== null ? { margin: Number(q.get("margin")) } : {}),
-            ...(fg ? { foreground: fg } : {}),
-            ...(bg ? { background: bg } : {}),
-            ...(ecc && ["L", "M", "Q", "H"].includes(ecc) ? { ecc: ecc as QrEcc } : {}),
-          },
-        );
+        const svg = renderQrSvg(qrUrl(link, shortUrlOptions), {
+          ...(intParam(q.get("size")) !== undefined ? { size: intParam(q.get("size")) } : {}),
+          ...(q.get("margin") !== null ? { margin: Number(q.get("margin")) } : {}),
+          ...(fg ? { foreground: fg } : {}),
+          ...(bg ? { background: bg } : {}),
+          ...(ecc && ["L", "M", "Q", "H"].includes(ecc) ? { ecc: ecc as QrEcc } : {}),
+        });
         const headers: Record<string, string> = {
           "content-type": "image/svg+xml",
           "cache-control": "private, max-age=300",
@@ -982,6 +993,7 @@ export function createApiHandler(
         title: ctx.title,
         ...(ctx.logoUrl !== undefined ? { logoUrl: ctx.logoUrl } : {}),
         basePath: ctx.basePath,
+        redirectBasePath: redirectBase,
         readonly: isReadonly(),
         authenticated: principal !== null,
         principal: principal

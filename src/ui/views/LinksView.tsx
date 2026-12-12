@@ -36,7 +36,6 @@ import {
   formatDateTime,
   hostOf,
   relativeTime,
-  shortUrl,
 } from "../lib/format.ts";
 import { cn } from "@xtandard/kit/ui";
 import { Button } from "@xtandard/kit/ui";
@@ -147,7 +146,7 @@ function HostTile({ url }: { url: string }) {
 }
 
 export function LinksView() {
-  const { tenant, can, go, viewer } = useShell();
+  const { tenant, can, go, viewer, shortUrl, redirectBase } = useShell();
   const toast = useToast();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -399,11 +398,12 @@ export function LinksView() {
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-1">
                             <span className="truncate font-mono text-[13px] font-medium text-foreground">
-                              {link.domain}/<span className="text-accent">{link.slug}</span>
+                              {link.domain}
+                              {redirectBase}/<span className="text-accent">{link.slug}</span>
                             </span>
                             <CopyButton
                               text={shortUrl(link)}
-                              label={`Copy ${link.domain}/${link.slug}`}
+                              label={`Copy ${displayUrl(shortUrl(link))}`}
                               toastMessage="Short link copied"
                             />
                             <LinkBadges link={link} className="shrink-0 flex-nowrap" />
@@ -517,7 +517,7 @@ export function LinksView() {
         open={!!qrFor}
         onClose={() => setQrFor(null)}
         title="QR code"
-        description={qrFor ? `${qrFor.domain}/${qrFor.slug}` : undefined}
+        description={qrFor ? displayUrl(shortUrl(qrFor)) : undefined}
       >
         {qrFor && <QrPanel tenant={tenant} link={qrFor} />}
         <p className="text-center text-[11.5px] text-muted-foreground">
@@ -536,7 +536,7 @@ export function LinksView() {
       >
         <p className="text-[13px] text-muted-foreground">
           <span className="font-mono text-foreground">
-            {deleting ? `${deleting.domain}/${deleting.slug}` : ""}
+            {deleting ? displayUrl(shortUrl(deleting)) : ""}
           </span>{" "}
           stops redirecting immediately and the slug becomes available again. Archive it instead to
           keep it working but out of the list.

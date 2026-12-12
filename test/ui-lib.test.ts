@@ -24,9 +24,10 @@ import {
   percentChange,
   prettyValue,
   relativeTime,
-  shortUrl,
+  buildShortUrl,
   truncate,
 } from "../src/ui/lib/format.ts";
+import { redirectBaseOf, shortUrlResolver } from "../src/ui/lib/shell.tsx";
 import {
   areaPath,
   barPercents,
@@ -140,7 +141,13 @@ describe("format", () => {
   });
 
   it("builds and displays URLs", () => {
-    expect(shortUrl({ domain: "go.acme.com", slug: "p/42" })).toBe("https://go.acme.com/p/42");
+    expect(buildShortUrl({ domain: "go.acme.com", slug: "p/42" })).toBe("https://go.acme.com/p/42");
+    expect(buildShortUrl({ domain: "go.acme.com", slug: "p/42" }, "/l/")).toBe(
+      "https://go.acme.com/l/p/42",
+    );
+    expect(buildShortUrl({ domain: "localhost:3000", slug: "a b" }, "l")).toBe(
+      "http://localhost:3000/l/a%20b",
+    );
     expect(displayUrl("https://acme.com/pricing/")).toBe("acme.com/pricing");
     expect(hostOf("https://www.acme.com/x")).toBe("acme.com");
     expect(hostOf("acme://open")).toBe("open");
@@ -541,5 +548,30 @@ describe("permissions and errors", () => {
     expect(errorMessage(new LinksApiError(404, { status: 404, error: "" }), "x")).toBe("x");
     expect(errorMessage(new Error("boom"))).toBe("boom");
     expect(errorMessage(42, "fallback")).toBe("fallback");
+  });
+});
+
+describe("short URLs in the shell (redirectBasePath / shortUrlBase)", () => {
+  const link = { domain: "go.acme.com", slug: "spring" };
+  it("builds from the server's redirectBasePath", () => {
+    expect(shortUrlResolver({ redirectBasePath: "/l" })(link)).toBe("https://go.acme.com/l/spring");
+    expect(shortUrlResolver({})(link)).toBe("https://go.acme.com/spring");
+    expect(redirectBaseOf({ redirectBasePath: "l/" })).toBe("/l");
+    expect(redirectBaseOf({})).toBe("");
+  });
+  it("prefers the server's link.shortUrl over building one", () => {
+    expect(shortUrlResolver({})({ ...link, shortUrl: "https://go.acme.com/x/spring" })).toBe(
+      "https://go.acme.com/x/spring",
+    );
+  });
+  it("the embed's shortUrlBase overrides both", () => {
+    const resolve = shortUrlResolver({ redirectBasePath: "/x" }, "/l");
+    expect(resolve({ ...link, shortUrl: "https://go.acme.com/x/spring" })).toBe(
+      "https://go.acme.com/l/spring",
+    );
+    expect(shortUrlResolver({ redirectBasePath: "/x" }, "")(link)).toBe(
+      "https://go.acme.com/spring",
+    );
+    expect(redirectBaseOf({ redirectBasePath: "/x" }, "/l")).toBe("/l");
   });
 });

@@ -92,6 +92,14 @@ export interface LinksDashboardProps extends EmbedBaseProps {
    * switcher behave normally afterwards.
    */
   initialTenant?: string;
+  /**
+   * Path prefix short links are served under, e.g. `"/l"` (your
+   * `createRedirectHandler({ basePath })`). The dashboard displays, copies and
+   * shares `https://{domain}/l/{slug}`. Defaults to the server's
+   * `linksPanel({ redirectBasePath })` (reported by `/config` and on each
+   * link as `shortUrl`); set it when the panel server doesn't know it.
+   */
+  shortUrlBase?: string;
 }
 
 /** Props for {@link LinkAnalytics}. */
@@ -113,7 +121,7 @@ export interface LinkAnalyticsProps extends Omit<LinksDashboardProps, "initialTe
  * the viewer token attached synchronously (queries refetch when it changes, and
  * it is cleared on unmount).
  */
-const embed = createEmbed<{ initialTenant?: string }>({
+const embed = createEmbed<{ initialTenant?: string; shortUrlBase?: string }>({
   App,
   scopeClass: "xtandard-links",
   api,
