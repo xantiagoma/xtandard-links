@@ -128,6 +128,10 @@ describe("bridges", () => {
     expect((recorded[2]?.metadata as { changed?: string[] } | undefined)?.changed).toEqual([
       "title",
     ]);
-    expect(recorded[0]?.actor?.id).toBe("system");
+    expect(recorded[0]?.actor).toEqual({
+      id: "system:links",
+      type: "system",
+      name: "@xtandard/links",
+    });
   });
 });

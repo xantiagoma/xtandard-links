@@ -154,7 +154,10 @@ included (`event.bot`); nothing is recorded (so nothing is tapped) with `ingesto
 
   Actions: `link.created|updated|deleted`, `domain.created|updated|deleted`,
   `tenant.upserted|deleted`, `lead.created`, `sale.created`. Changes to shared domains are recorded
-  under `systemTenant`; a missing actor is recorded as `{ id: "system", type: "system" }`.
+  under `systemTenant`. `@xtandard/audit` rejects events without an actor, so a change made without
+  one (a script, a job, the CLI) is recorded as `LINKS_SYSTEM_ACTOR`,
+  `{ id: "system:links", type: "system", name: "@xtandard/links" }`; pass `systemActor` to use your
+  own, or `systemActor: false` to leave it out so the audit log's ambient context actor applies.
 
   If your audit core has a typed catalog (`defineActions`), it rejects actions it doesn't know, so
   merge the bridge's catalog into yours instead of copying the names by hand.
