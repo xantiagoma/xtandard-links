@@ -31,6 +31,13 @@
 
 ### Fixed
 
+- **`privacy.ip: "truncate"` fails closed** (`@xtandard/kit` `^0.1.4`). A value that is not an IP
+  address (from a malformed forwarding header) was stored unchanged; now nothing is stored.
+  Whitespace, `[…]` brackets and an IPv6 zone (`fe80::1%eth0`) are stripped first, so those still
+  truncate. The exported `truncateIp` now returns `string | undefined`.
+- **The Drizzle MySQL storage works on MariaDB** (`@xtandard/kit` `^0.1.4`): writes and swaps used
+  `CAST(… AS JSON)`, which MariaDB lacks. It is detected on the first such error, or pass
+  `mysqlServer: "mariadb"`. MySQL statements and the stored format are unchanged.
 - **`privacy.ip: "truncate"` on compressed IPv6.** The truncation dropped the `::` gap, so
   `2001:db8::1` was stored as `2001:db8:1::`, which kept the last group and named a different
   network. It now expands the address first and stores the first three groups (`2001:db8:0::`).
