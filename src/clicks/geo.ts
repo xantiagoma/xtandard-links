@@ -4,10 +4,25 @@
  * setups, wrap any lookup (e.g. MaxMind via the `maxmind` package) in a
  * {@link GeoResolver} function.
  *
+ * Reading and cleaning the headers (and Workers' `request.cf`) is
+ * `@xtandard/kit/server/request-meta`'s (shared with `@xtandard/events`);
+ * the continent table and {@link normalizeGeo} are links'.
+ *
  * @module
  */
 
+import {
+  CLOUDFLARE_GEO_HEADERS,
+  clientIp as kitClientIp,
+  FASTLY_GEO_HEADERS,
+  readCloudflareGeo,
+  readGeoHeaders,
+  VERCEL_GEO_HEADERS,
+  type HeaderGeoOptions,
+} from "@xtandard/kit/server/request-meta";
 import type { GeoInfo } from "../schema.ts";
+
+export type { HeaderGeoOptions };
 
 /** Resolve geo information for a request. May be async; must not throw (errors are caught). */
 export type GeoResolver = (request: Request, ip: string | undefined) => GeoInfo | Promise<GeoInfo>;
@@ -32,17 +47,6 @@ export function continentOf(country: string | undefined): string | undefined {
   return country ? COUNTRY_TO_CONTINENT[country.toUpperCase()] : undefined;
 }
 
-const clean = (value: string | null | undefined): string | undefined => {
-  if (!value) return undefined;
-  const v = value.trim();
-  if (!v || v === "XX" || v === "T1" || v.toLowerCase() === "unknown") return undefined;
-  try {
-    return decodeURIComponent(v);
-  } catch {
-    return v;
-  }
-};
-
 /** Fill `continent` from `country` when missing and uppercase codes. */
 export function normalizeGeo(geo: GeoInfo): GeoInfo {
   const out: GeoInfo = { ...geo };
@@ -55,36 +59,9 @@ export function normalizeGeo(geo: GeoInfo): GeoInfo {
   return out;
 }
 
-/** Options for {@link headerGeo}. */
-export interface HeaderGeoOptions {
-  country?: string;
-  region?: string;
-  city?: string;
-  continent?: string;
-  latitude?: string;
-  longitude?: string;
-}
-
 /** Read geo from arbitrary request headers (any CDN or proxy that sets them). */
 export function headerGeo(names: HeaderGeoOptions): GeoResolver {
-  return (request) => {
-    const h = request.headers;
-    const read = (name?: string) => (name ? clean(h.get(name)) : undefined);
-    const lat = read(names.latitude);
-    const lon = read(names.longitude);
-    const geo: GeoInfo = {};
-    const country = read(names.country);
-    if (country) geo.country = country;
-    const region = read(names.region);
-    if (region) geo.region = region;
-    const city = read(names.city);
-    if (city) geo.city = city;
-    const continent = read(names.continent);
-    if (continent) geo.continent = continent;
-    if (lat && !Number.isNaN(Number(lat))) geo.latitude = Number(lat);
-    if (lon && !Number.isNaN(Number(lon))) geo.longitude = Number(lon);
-    return normalizeGeo(geo);
-  };
+  return (request) => normalizeGeo(readGeoHeaders(request, names));
 }
 
 /**
@@ -92,46 +69,16 @@ export function headerGeo(names: HeaderGeoOptions): GeoResolver {
  * (any Cloudflare-proxied origin with IP geolocation enabled).
  */
 export function cloudflareGeo(): GeoResolver {
-  const fromHeaders = headerGeo({
-    country: "cf-ipcountry",
-    city: "cf-ipcity",
-    continent: "cf-ipcontinent",
-    region: "cf-region",
-    latitude: "cf-iplatitude",
-    longitude: "cf-iplongitude",
-  });
+  const fromHeaders = headerGeo(CLOUDFLARE_GEO_HEADERS);
   return (request, ip) => {
-    const cf = (request as Request & { cf?: Record<string, unknown> }).cf;
-    if (cf && typeof cf === "object") {
-      const str = (v: unknown) => (typeof v === "string" ? clean(v) : undefined);
-      const geo: GeoInfo = {};
-      const country = str(cf.country);
-      if (country) geo.country = country;
-      const continent = str(cf.continent);
-      if (continent) geo.continent = continent;
-      const region = str(cf.region);
-      if (region) geo.region = region;
-      const city = str(cf.city);
-      if (city) geo.city = city;
-      const lat = Number(cf.latitude);
-      const lon = Number(cf.longitude);
-      if (cf.latitude !== undefined && !Number.isNaN(lat)) geo.latitude = lat;
-      if (cf.longitude !== undefined && !Number.isNaN(lon)) geo.longitude = lon;
-      if (geo.country) return normalizeGeo(geo);
-    }
-    return fromHeaders(request, ip);
+    const cf = readCloudflareGeo(request);
+    return cf.country ? normalizeGeo(cf) : fromHeaders(request, ip);
   };
 }
 
 /** Vercel: `x-vercel-ip-*` headers. */
 export function vercelGeo(): GeoResolver {
-  return headerGeo({
-    country: "x-vercel-ip-country",
-    region: "x-vercel-ip-country-region",
-    city: "x-vercel-ip-city",
-    latitude: "x-vercel-ip-latitude",
-    longitude: "x-vercel-ip-longitude",
-  });
+  return headerGeo(VERCEL_GEO_HEADERS);
 }
 
 /** Fastly / CloudFront / generic proxies: tries the common country headers. */
@@ -144,7 +91,7 @@ export function edgeHeadersGeo(): GeoResolver {
       city: "cloudfront-viewer-city",
       region: "cloudfront-viewer-country-region",
     }),
-    headerGeo({ country: "fastly-geo-country", city: "fastly-geo-city" }),
+    headerGeo(FASTLY_GEO_HEADERS),
     headerGeo({ country: "x-country-code", city: "x-city", region: "x-region" }),
   ];
   return async (request, ip) => {
@@ -158,18 +105,10 @@ export function edgeHeadersGeo(): GeoResolver {
 
 /**
  * Best-effort client IP: `CF-Connecting-IP`, `True-Client-IP`, `X-Real-IP`,
- * then the first `X-Forwarded-For` entry. Only trust these behind a proxy that
- * sets them; pass `getIp` to the redirect handler otherwise.
+ * `Fly-Client-IP`, then the first `X-Forwarded-For` entry. Only trust these
+ * behind a proxy that sets them; pass `getIp` to the redirect handler
+ * otherwise. (The kit's `clientIp` with `trustProxy: true`.)
  */
 export function clientIp(request: Request): string | undefined {
-  const h = request.headers;
-  const direct =
-    h.get("cf-connecting-ip") ??
-    h.get("true-client-ip") ??
-    h.get("x-real-ip") ??
-    h.get("fly-client-ip");
-  if (direct) return direct.trim();
-  const xff = h.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]?.trim() || undefined;
-  return undefined;
+  return kitClientIp(request, { trustProxy: true });
 }
