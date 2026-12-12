@@ -1,0 +1,18 @@
+{
+  // Checks the built declarations as a consumer sees them (see elysia2.ts).
+  // Consumers install Elysia 2 as plain `elysia`; here that is the `elysia-v2` alias.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "elysia": ["../../node_modules/elysia-v2"],
+      "elysia/*": ["../../node_modules/elysia-v2/*"]
+    }
+  },
+  "include": ["elysia2.ts"]
+}
