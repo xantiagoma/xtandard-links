@@ -1,5 +1,95 @@
 # Changelog
 
+## v0.5.0
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.2...v0.5.0)
+
+A minor release: the short-URL shape is set once on the core, and the redirect handler, the panel,
+the dashboard, QR codes, the CSV export and the CLI all read it. Domains can carry their own
+prefix. Every deployment shape is documented in [Short URL shapes](docs/SHORT_URLS.md), with a
+runnable example and tests. Nothing breaks: the 0.4 options still work (see **Migration**).
+
+### Added
+
+- **`createLinksCore({ shortUrls })`**, with `basePath`, `defaultDomain`, `domains`, `protocol`
+  and `origin`:
+  - `createRedirectHandler` / `linksRedirect` and `createFetchHandler` / `linksPanel` read it from
+    the shared core by default, so the prefix is set once.
+  - The per-adapter options remain as overrides: redirect `basePath` / `defaultDomain`, the
+    panel's `shortUrlBasePath` and `<LinksDashboard shortUrlBase>`.
+  - `core.shortUrls` exposes the resolved config. `core.shortUrl(link, domain?)` and
+    `core.resolveShortUrl(link)` build a link's public URL.
+- **`shortUrls.domains`** registers more domains on first use: a hostname, or a record with
+  `tenant`, `basePath`, `isDefault` and so on. Existing records are left alone, so edits made in
+  the panel stick.
+- **`Domain.basePath`, a prefix per domain.** `""` means the root; unset means the shared prefix.
+  - This lets the main host serve `acme.com/l/x` while `go.acme.com/x` has no prefix, and gives
+    each tenant's domain its own prefix.
+  - The redirect handler and every `shortUrl` honour it.
+  - The domain form has a **Path prefix** field, and domain cards show the prefix.
+- **`shortUrls.origin`**: the public origin when it isn't `https://{domain}`, such as a dev
+  server's `http://localhost:3000` or a proxy's public origin.
+  - The standalone server sets it to `http://localhost:$PORT` for `DEFAULT_DOMAIN=localhost`.
+    Printed and shown URLs used to lack the port.
+  - Labels in the dashboard show the origin's host.
+- **The panel option `shortUrlBasePath`**, the new name of `redirectBasePath`.
+  - `/api/config` reports `shortUrlBasePath`.
+  - The panel's `basePath` is where the panel is mounted; the new name keeps the two apart.
+- **A dev-only warning** when a panel shows a shared prefix that no redirect handler on the same
+  core serves. Its dashboard would hand out URLs that 404. The warning is logged once and skipped
+  when `NODE_ENV=production`.
+- **Redirect `trustForwardedPrefix`** (opt-in): behind a proxy that strips the prefix (Traefik
+  `StripPrefix`, nginx `proxy_pass …/`), `X-Forwarded-Prefix` is put back in front of the path
+  before matching.
+- **QR `?base=`**: the dashboard's `shortUrlBase` override now reaches its QR codes too.
+- **Standalone env vars**: `SHORT_URL_BASE_PATH` (old name `REDIRECT_BASE_PATH`), `DOMAINS`,
+  `SHORT_URL_PROTOCOL`, `SHORT_URL_ORIGIN` and `TRUST_FORWARDED_PREFIX`.
+
+### Fixed
+
+- **The password-unlock cookie is `Secure` behind a TLS-terminating proxy.** The redirect handler
+  now reads `X-Forwarded-Proto`. The redirect after unlocking keeps a stripped prefix.
+- **Deep-link association files** (`apple-app-site-association`, `assetlinks.json`) are served at
+  the root of a registered domain even when its links are under a prefix, as iOS and Android
+  require. Other `.well-known` files are still left to your app.
+- **The default-domain fallback under a prefix works with a shared core.** Before, a redirect
+  handler given only `core` did not fall back to the core's `defaultDomain` on hosts that aren't
+  registered.
+
+### Migration
+
+Nothing is required: `linksPanel({ redirectBasePath })`, `linksRedirect({ basePath })`,
+`REDIRECT_BASE_PATH` and `/config`'s `redirectBasePath` all still work. To move to one config:
+
+```ts
+// 0.4
+const panel = linksPanel({ storage, basePath: "/links", redirectBasePath: "/l" });
+app.use(linksRedirect({ core: panel.core, basePath: "/l", defaultDomain: "acme.com" }));
+
+// 0.5
+const core = createLinksCore({ storage, shortUrls: { basePath: "/l", defaultDomain: "acme.com" } });
+const panel = linksPanel({ core, basePath: "/links" });
+app.use(linksRedirect({ core }));
+```
+
+- `LinksCore` gained `shortUrls`, `shortUrl()` and `resolveShortUrl()`. Hand-written objects that
+  implement `LinksCore` (rare: test doubles) need them.
+- The dashboard shell's `redirectBase` became `prefixOf(link)` / `hostOf(link)`. This is internal
+  to the bundled UI.
+
+### Documentation
+
+- New [Short URL shapes](docs/SHORT_URLS.md) page, also on the docs site under Operations:
+  - a decision table comparing every option side by side;
+  - each shape (a)–(h): a prefix on the main host, a short domain, several domains, a prefix with
+    a custom domain, proxies and sub-paths, per-tenant domains, root-level slugs with
+    `reservedSlugs`, and local development;
+  - how a request is matched, overrides, and the standalone env vars.
+- [`examples/short-urls`](examples/short-urls) runs every shape (`bun run examples:short-urls`).
+- Updated [Deployment](docs/DEPLOYMENT.md#path-prefixed-links), [Links & domains](docs/LINKS.md),
+  the [HTTP API](docs/HTTP_API.md) (`shortUrlBasePath`, `Domain.basePath`, `qr.svg?base=`),
+  [UI](docs/UI.md) and [CLI](docs/CLI.md).
+
 ## v0.4.2
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.1...v0.4.2)
