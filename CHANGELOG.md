@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.4.0
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.3.0...v0.4.0)
+
+A minor release: the audit bridge exports its action catalog, so a typed `@xtandard/audit` core
+accepts the bridge's actions without copying their names by hand. It also includes a small type
+change to `AuditRecorder`; see **Migration**.
+
+### Features
+
+- **`LINKS_AUDIT_ACTIONS`** (`@xtandard/links/bridges/audit`): every action the audit bridge records
+  (`link.*`, `domain.*`, `tenant.*`, `lead.created`, `sale.created`), each with a description, the
+  `links` group and its target type. It is structurally compatible with `@xtandard/audit`'s
+  `ActionSpec`, so it spreads into a catalog: `defineActions({ ...mine, ...LINKS_AUDIT_ACTIONS })`.
+  A strict audit core (one with a catalog) rejects unknown actions, so this replaces copying the
+  names by hand. The `LinksAuditAction` type is the union of those names.
+- **`linksAuditActions(prefix)`**: the same catalog keyed `${prefix}${action}`, for
+  `auditBridge({ audit, prefix })`.
+- **A typed audit core is accepted as is**: `auditBridge({ audit })` now takes an
+  `AuditCore<typeof actions>` without a cast (before, it was a type error).
+
+### Migration
+
+- **`AuditRecorder.record`'s input is now `AuditRecordInput`**: `tenant` is typed optional (the
+  bridge always sets it) and `metadata` is `unknown`, which lets typed audit cores through. A
+  hand-written recorder that relies on `tenant: string` or reads `metadata` fields directly needs a
+  `?? ""` / a narrowing cast. Nothing changes at runtime.
+
+### Documentation
+
+- `docs/HOOKS.md`: merging the bridge's catalog into `defineActions`, with and without a prefix.
+
 ## v0.3.0
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.2.0...v0.3.0)
