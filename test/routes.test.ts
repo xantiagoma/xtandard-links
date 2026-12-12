@@ -384,6 +384,19 @@ describe("analytics, events, conversions, customers, audit", () => {
     return { ...t, panel, a, b, clickId, get };
   }
 
+  test("the default range counts a click recorded in the same millisecond as the query", async () => {
+    const at = Date.parse("2026-06-01T12:00:00.000Z");
+    const t = createTestLinks({ now: () => at });
+    const panel = createFetchHandler({ core: t.core, uiDir: "/nonexistent" });
+    await t.core.createLink({ tenant: "acme", url: "https://a.com", slug: "a" });
+    await t.redirects.fetch(clickRequest("https://sho.rt/a"));
+    await t.flush();
+    const res = await panel.fetch(new Request("http://admin.test/api/tenants/acme/analytics"));
+    const data = (await res.json()) as { totals: { clicks: number }; timeseries: unknown[] };
+    expect(data.totals.clicks).toBe(1);
+    expect(data.timeseries).toHaveLength(31);
+  });
+
   test("analytics defaults to 30 days by day; groupBy, filters, linkIds", async () => {
     const { get, a } = await withClicks();
     const all = await get("/api/tenants/acme/analytics");
