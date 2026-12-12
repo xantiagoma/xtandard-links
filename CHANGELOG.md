@@ -17,6 +17,8 @@ recorded as `system:links`. It also includes a small type change to `AuditRecord
   `ActionSpec`, so it spreads into a catalog: `defineActions({ ...mine, ...LINKS_AUDIT_ACTIONS })`.
   A strict audit core (one with a catalog) rejects unknown actions, so this replaces copying the
   names by hand. The `LinksAuditAction` type is the union of those names.
+  It satisfies `@xtandard/audit` 0.3.0's shared `AuditActionSpecs` type (checked in CI), while the
+  bridge still has no dependency on audit.
 - **`linksAuditActions(prefix)`**: the same catalog keyed `${prefix}${action}`, for
   `auditBridge({ audit, prefix })`.
 - **A typed audit core is accepted as is**: `auditBridge({ audit })` now takes an
