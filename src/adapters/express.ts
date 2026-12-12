@@ -26,7 +26,7 @@
  */
 
 import type { NextFunction, Request as ExRequest, Response as ExResponse } from "express";
-import { toExpressMiddleware } from "@xtandard/kit/adapters/express";
+import { expressConnectionInfo, toExpressMiddleware } from "@xtandard/kit/adapters/express";
 import { toWebRequest, writeWebResponse } from "@xtandard/kit/adapters/node";
 import type { RedirectHandler } from "../redirect.ts";
 import { createFetchHandler, type LinksPanelOptions } from "../server/create-fetch-handler.ts";
@@ -74,7 +74,11 @@ export function linksRedirect(options: LinksRedirectInput): ExpressLinksRedirect
     (async () => {
       // The body is streamed lazily: a POST that is not for a short link reaches
       // the next middleware with its stream untouched.
-      const response = await handler.handle(await toWebRequest(req, { lazyBody: true }));
+      // `req.ip` (honours Express's `trust proxy`) for clicks with no forwarding header.
+      const response = await handler.handle(
+        await toWebRequest(req, { lazyBody: true }),
+        expressConnectionInfo(req),
+      );
       if (!response) {
         next();
         return;

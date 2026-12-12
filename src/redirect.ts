@@ -11,7 +11,8 @@
  * Neither ever throws.
  *
  * Edge-safe: no optional dependencies; pass `ctx.waitUntil` on Workers /
- * Vercel so background writes outlive the response.
+ * Vercel so background writes outlive the response, and `ctx.ip` (the socket
+ * address) where the runtime has one — the adapters do.
  *
  * Import from `@xtandard/links/redirect` (also re-exported by the root).
  *
@@ -56,6 +57,12 @@ import type { ClickEvent, Domain, GeoInfo, Link } from "./schema.ts";
 export interface RedirectContext {
   /** Keep background work (click flush, attribution writes) alive after responding. */
   waitUntil?: WaitUntil;
+  /**
+   * The connection's peer (socket) address, as the adapter reports it (`info.ip`
+   * of a kit `ConnectionInfo`). The default `getIp` uses it when no forwarding
+   * header is set; like any client IP it goes through `privacy.ip` before storage.
+   */
+  ip?: string;
 }
 
 /** Pages the handler renders itself. */
@@ -88,8 +95,12 @@ export interface RedirectHandlerOptions {
   geo?: GeoResolver;
   /** User-agent parser. Default: the built-in parser. */
   parseUserAgent?: UserAgentParser;
-  /** Client IP. Default: `CF-Connecting-IP` / `X-Real-IP` / first `X-Forwarded-For`. */
-  getIp?: (request: Request) => string | undefined;
+  /**
+   * Client IP. Default: `CF-Connecting-IP` / `True-Client-IP` / `X-Real-IP` /
+   * `Fly-Client-IP` / first `X-Forwarded-For`, else the socket address the
+   * adapter passed (`ctx.ip`). Stored only as `privacy.ip` allows.
+   */
+  getIp?: (request: Request, socketIp?: string) => string | undefined;
   /** Request host. Default: `X-Forwarded-Host`, then the URL host. */
   getHost?: (request: Request) => string;
   privacy?: PrivacyOptions;
@@ -302,7 +313,7 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
    * referrer / pasteboard), otherwise a probabilistic match on the request's
    * fingerprint (IP + platform; `platform` overrides the user-agent guess).
    */
-  async function claimDeferred(request: Request): Promise<Response> {
+  async function claimDeferred(request: Request, socketIp?: string): Promise<Response> {
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), {
         status,
@@ -325,7 +336,7 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
     const fingerprint = clickId
       ? undefined
       : await deferredFingerprint({
-          ip: getIp(request),
+          ip: getIp(request, socketIp),
           os: ua.os,
           salt: dailySalt(privacy.salt, core.now()),
         });
@@ -349,7 +360,7 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
     // Call waitUntil as a method: a Workers ExecutionContext throws "Illegal invocation"
     // when its waitUntil is detached from the object.
     const ctx: RedirectContext | undefined = rawCtx?.waitUntil
-      ? { waitUntil: (p) => rawCtx.waitUntil?.(p) }
+      ? { ...rawCtx, waitUntil: (p) => rawCtx.waitUntil?.(p) }
       : rawCtx;
     let resolvedLink: Link | null = null;
     try {
@@ -373,7 +384,7 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
       if (!lookupHost) return null; // not one of our hosts
 
       if (pathname === DEFERRED_CLAIM_PATH) {
-        return method === "POST" ? claimDeferred(request) : null;
+        return method === "POST" ? claimDeferred(request, ctx?.ip) : null;
       }
       const lookupDomain = domain ?? (lookupHost ? await resolver.domain(lookupHost) : null);
 
@@ -442,7 +453,7 @@ export function createRedirectHandler(options: RedirectHandlerOptions): Redirect
       // Visitor context.
       const userAgent = request.headers.get("user-agent") ?? "";
       const ua = parseUa(userAgent);
-      const ip = getIp(request);
+      const ip = getIp(request, ctx?.ip);
       const geoInfo = await safeGeo(request, ip);
       const query = url.searchParams;
       const referrer = request.headers.get("referer") ?? query.get("ref") ?? undefined;

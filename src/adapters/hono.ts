@@ -5,7 +5,8 @@
  *   web-standard panel handler, so it composes via `app.route(path, panel)`.
  * - {@link linksRedirect} is middleware: short links are answered, everything
  *   else continues to your routes (`next()`). On Workers it passes
- *   `c.executionCtx.waitUntil` so click recording outlives the response.
+ *   `c.executionCtx.waitUntil` so click recording outlives the response; on
+ *   Bun, Node and Deno it passes the socket address (`ctx.ip`).
  *
  * ```ts
  * import { linksPanel, linksRedirect } from "@xtandard/links/hono";
@@ -19,7 +20,7 @@
  */
 
 import { Hono, type MiddlewareHandler } from "hono";
-import { mountPanel, waitUntilOf } from "@xtandard/kit/adapters/hono";
+import { honoConnectionInfo, mountPanel, waitUntilOf } from "@xtandard/kit/adapters/hono";
 import type { RedirectHandler } from "../redirect.ts";
 import { createFetchHandler, type LinksPanelOptions } from "../server/create-fetch-handler.ts";
 import { toRedirectHandler, type LinksRedirectInput } from "./redirect-shared.ts";
@@ -48,7 +49,11 @@ export type HonoLinksRedirect = MiddlewareHandler & { handler: RedirectHandler }
 export function linksRedirect(options: LinksRedirectInput): HonoLinksRedirect {
   const handler = toRedirectHandler(options);
   const middleware: MiddlewareHandler = async (c, next) => {
-    const response = await handler.handle(c.req.raw, waitUntilOf(c));
+    // Workers' waitUntil, plus the socket address on Bun / Node / Deno (none on Workers).
+    const response = await handler.handle(c.req.raw, {
+      ...waitUntilOf(c),
+      ...honoConnectionInfo(c),
+    });
     if (response) return response;
     await next();
   };

@@ -9,6 +9,7 @@ let server: Server;
 let base: string;
 let panel: ReturnType<typeof linksPanel>;
 let redirect: ReturnType<typeof linksRedirect>;
+const clickIps: (string | undefined)[] = [];
 
 beforeAll(async () => {
   const app = express();
@@ -23,7 +24,12 @@ beforeAll(async () => {
     slug: "locked",
     password: "pw",
   });
-  redirect = linksRedirect({ core: panel.core, resolver: { ttlMs: 0 } });
+  redirect = linksRedirect({
+    core: panel.core,
+    resolver: { ttlMs: 0 },
+    privacy: { ip: "full" },
+    onClick: (event) => void clickIps.push(event.ip),
+  });
   app.use("/links", panel);
   app.use(redirect);
   // A body parser AFTER the redirect middleware must still see the raw body.
@@ -90,6 +96,17 @@ describe("express redirect middleware", () => {
     });
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("https://example.com/hello");
+  });
+
+  test("passes the socket IP (req.ip) when no forwarding header is set", async () => {
+    clickIps.length = 0;
+    await fetch(`${base}/hello`, {
+      redirect: "manual",
+      headers: { "user-agent": USER_AGENTS.macChrome },
+    });
+    // Loopback, normalized (`::ffff:127.0.0.1` → `127.0.0.1`).
+    expect(clickIps).toHaveLength(1);
+    expect(clickIps[0]).toMatch(/^(127\.0\.0\.1|::1)$/);
   });
 
   test("falls through to the app for its own routes and leaves bodies untouched", async () => {

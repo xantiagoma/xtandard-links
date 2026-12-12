@@ -13,7 +13,9 @@ import {
 } from "../src/adapters/next.ts";
 import { createRedirectHandler } from "../src/redirect.ts";
 import { createMemoryStorage } from "../src/storage/memory.ts";
-import { clickRequest } from "../src/testing.ts";
+import { clickRequest, USER_AGENTS } from "../src/testing.ts";
+
+const UA = USER_AGENTS.iphone;
 
 /** A panel + a short link `sho.rt/hello` → https://example.com/hello. */
 async function seeded() {
@@ -44,6 +46,21 @@ describe("bun adapter", () => {
     const panelHit = await redirects.fetch(new Request("https://admin.test/links/config"));
     expect(((await panelHit.json()) as { basePath: string }).basePath).toBe("/links");
     expect(await redirects.handle(new Request("https://other.host/x"))).toBeNull();
+    await redirects.handler.close();
+  });
+
+  test("linksRedirect passes the socket IP (server.requestIP) to the handler", async () => {
+    const panel = await seeded();
+    const ips: (string | undefined)[] = [];
+    const redirects = bunRedirect({
+      core: panel.core,
+      privacy: { ip: "full" },
+      onClick: (event) => void ips.push(event.ip),
+    });
+    const direct = new Request("https://sho.rt/hello", { headers: { "user-agent": UA } });
+    const server = { requestIP: () => ({ address: "198.51.100.20", family: "IPv4", port: 1 }) };
+    expect((await redirects.fetch(direct, server)).status).toBe(302);
+    expect(ips).toEqual(["198.51.100.20"]);
     await redirects.handler.close();
   });
 
@@ -91,6 +108,24 @@ describe("hono adapter", () => {
     const own = await app.request("https://app.test/about");
     expect(await own.text()).toBe("about");
     await middleware.handler.close();
+  });
+
+  test("passes the socket IP from c.env (Bun's requestIP)", async () => {
+    const { Hono } = await import("hono");
+    const panel = await seeded();
+    const ips: (string | undefined)[] = [];
+    const app = new Hono();
+    app.use(
+      honoRedirect({
+        core: panel.core,
+        privacy: { ip: "full" },
+        onClick: (event) => void ips.push(event.ip),
+      }),
+    );
+    const direct = new Request("https://sho.rt/hello", { headers: { "user-agent": UA } });
+    const res = await app.fetch(direct, { requestIP: () => ({ address: "198.51.100.21" }) });
+    expect(res.status).toBe(302);
+    expect(ips).toEqual(["198.51.100.21"]);
   });
 
   test("passes executionCtx.waitUntil when the runtime has one", async () => {

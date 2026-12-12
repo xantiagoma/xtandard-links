@@ -15,6 +15,7 @@ import {
   CLOUDFLARE_GEO_HEADERS,
   clientIp as kitClientIp,
   FASTLY_GEO_HEADERS,
+  normalizeIp,
   readCloudflareGeo,
   readGeoHeaders,
   VERCEL_GEO_HEADERS,
@@ -105,10 +106,15 @@ export function edgeHeadersGeo(): GeoResolver {
 
 /**
  * Best-effort client IP: `CF-Connecting-IP`, `True-Client-IP`, `X-Real-IP`,
- * `Fly-Client-IP`, then the first `X-Forwarded-For` entry. Only trust these
- * behind a proxy that sets them; pass `getIp` to the redirect handler
- * otherwise. (The kit's `clientIp` with `trustProxy: true`.)
+ * `Fly-Client-IP`, then the first `X-Forwarded-For` entry; when none is set,
+ * `socketIp` — the connection's peer address, as the adapter reports it
+ * (normalized: `::ffff:1.2.3.4` → `1.2.3.4`). Only trust the headers behind a
+ * proxy that sets them; pass `getIp` to the redirect handler otherwise. (The
+ * kit's `clientIp` with `trustProxy: true`.)
  */
-export function clientIp(request: Request): string | undefined {
-  return kitClientIp(request, { trustProxy: true });
+export function clientIp(request: Request, socketIp?: string): string | undefined {
+  return kitClientIp(request, {
+    trustProxy: true,
+    socketIp: socketIp ? normalizeIp(socketIp) : undefined,
+  });
 }
