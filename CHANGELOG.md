@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.5.1
+
+[compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.5.0...v0.5.1)
+
+A security patch on `@xtandard/kit` 0.1.7: the panel now protects against cross-site request
+forgery by default.
+
+### Security
+
+- **CSRF protection, on by default.** The panel answers a cross-site form-style `POST` (an HTML
+  form, a bodyless or `text/plain` body) with `403 { code: "CSRF" }`. Before, a cross-site
+  `text/plain` body carrying JSON could reach the API with the visitor's cookies. A request passes
+  when any of these holds:
+  - `Sec-Fetch-Site` is `same-origin`, or `Origin` is the panel's own host;
+  - `Origin` is in `csrf.allowedOrigins` or allowed by `cors`;
+  - it carries a bearer token. `Basic` credentials do not count, because browsers resend them on
+    their own.
+
+  JSON requests, `PUT`/`PATCH`/`DELETE` and server-to-server calls are unaffected. See
+  [Auth](docs/AUTH.md#csrf-protection).
+
+### Added
+
+- `LinksPanelOptions.csrf` (`LinksCsrfOptions | false`): `allowedOrigins` (a list or a predicate)
+  or `false` to turn it off.
+- `delegatedAuth`'s `authenticate(request, ctx, context)` receives the framework context:
+  Elysia's (with `derive`d fields), Hono's `c` or Express's `req`. A host app can reuse the
+  principal it already resolved ([Auth](docs/AUTH.md#xtandardlinksauthdelegated)).
+- `createDrizzleStorage({ run })` routes every operation through your runner, for example a
+  transaction that sets the tenant for Postgres row-level security
+  ([Storage](docs/STORAGE.md#drizzle)).
+
+### Changed
+
+- The bundled UI and `<LinksDashboard>` send `X-Xtandard-Csrf` on bodyless and form `POST`s. If
+  your host framework answers CORS preflights itself, allow that header there.
+- `@xtandard/kit` ^0.1.7.
+
 ## v0.5.0
 
 [compare changes](https://github.com/xantiagoma/xtandard-links/compare/v0.4.2...v0.5.0)
