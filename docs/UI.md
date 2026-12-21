@@ -131,6 +131,11 @@ linksPanel({
 Viewer tokens are bearer credentials and need no cookies. `cors` also takes `methods`, `headers`
 and `maxAge`; `origin` may be a list or a predicate. See [Adapters](ADAPTERS.md).
 
+The panel's CSRF check (on by default) trusts the origins `cors` allows, so a cookie-auth embed
+needs nothing more. The dashboard adds an `X-Xtandard-Csrf` header to its bodyless and form `POST`s,
+which makes the browser preflight them. If the host framework answers the preflight instead of the
+panel's `cors`, allow that header there too ([Auth](AUTH.md#csrf-protection)).
+
 ## Branding
 
 The navbar shows the xtandard-links symbol next to `title` unless `logoUrl` is set (then the logo

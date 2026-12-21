@@ -82,6 +82,30 @@ const auth = delegatedAuth({
 The integration point for the auth your app already has — the panel never sees credentials, only
 your resolved principal. Put tenant membership in `metadata` for a delegated authorization policy.
 
+**Reuse the principal your framework already resolved.** `authenticate(request, ctx, context)`
+also receives the framework context the adapter saw: Elysia's context (with your `derive`d fields),
+Hono's `c`, Express's `req`, Node's `req` (`context.adapter` names which). Type it with the generic:
+
+```ts
+// Elysia: .derive(async ({ headers }) => ({ user: await session(headers) })) before linksPanel
+const auth = delegatedAuth<{ user?: Principal | null }>({
+  authenticate: (_request, ctx) => ctx?.user ?? null,
+});
+
+// Hono: c.set("user", …) in a middleware before app.route("/links", linksPanel(…))
+const auth = delegatedAuth<Context>({ authenticate: (_request, c) => c?.get("user") ?? null });
+
+// Express: req.user from passport, or res.locals.user
+const auth = delegatedAuth<express.Request>({
+  authenticate: (_request, req) => req?.user ?? req?.res?.locals.user ?? null,
+});
+```
+
+The Elysia, Hono and Express `linksPanel` adapters pass it (Bun, Next.js and Workers have no framework context). If you build the `Request` for `createFetchHandler` yourself,
+attach the context with `setRequestContext(request, { adapter: "node", ctx: req })` from
+`@xtandard/kit/adapters/node`; with no context `ctx` is `undefined`, so keep a header- or
+cookie-based fallback when one handler serves several frameworks.
+
 ## Wiring
 
 ```ts
@@ -102,6 +126,40 @@ Order of evaluation per request:
    principal; invalid or expired → `401 { code: "VIEWER_TOKEN" }`. It **never** falls back to your
    `auth` provider.
 3. Otherwise your `auth` provider runs.
+
+## CSRF protection
+
+The panel blocks cross-site request forgery by default (`csrf` option, from
+`@xtandard/kit/server`). A request a browser can send cross-site **without a CORS preflight** — an
+HTML form post, a bodyless `POST`, or a `text/plain` / `multipart/form-data` /
+`application/x-www-form-urlencoded` `POST` — is answered `403 { "code": "CSRF" }` unless:
+
+- its `Sec-Fetch-Site` is `same-origin` (or `none`), or its `Origin` is the panel's own host
+  (`Host` or `X-Forwarded-Host`);
+- its `Origin` is in `csrf.allowedOrigins` or allowed by the panel's `cors`;
+- it carries a bearer token (`Authorization: Bearer …`: API keys, viewer tokens), which a browser
+  never attaches on its own. `Basic` credentials do not count: browsers resend them by themselves.
+
+What always passes: `GET`/`HEAD`/`OPTIONS`, JSON requests, `PUT`/`PATCH`/`DELETE` (all preflighted,
+so CORS already guards them) and non-browser clients (no `Origin`, no `Sec-Fetch-Site`), such as
+your backend calling `/api/track/lead`. The bundled UI and `<LinksDashboard>` send
+`X-Xtandard-Csrf: 1` on bodyless and form `POST`s, so they pass from any origin your `cors` allows.
+
+```ts
+linksPanel({
+  storage,
+  // Same-origin panels need nothing. Trust another origin that posts forms with cookies:
+  csrf: { allowedOrigins: ["https://app.acme.com"] }, // or (origin) => origin.endsWith(".acme.com")
+  // csrf: false, // turn the check off (e.g. a gateway already enforces it)
+});
+```
+
+A cross-origin embed with cookie auth already lists its origin in `cors`, and that origin is
+trusted; there is nothing more to set. The check covers every route the panel answers. The
+redirect handler's routes (clicks, the password form of a protected link) are public by design and
+are not checked. If you answer state-changing routes of your own in front of the panel, run the
+same check there: `checkCsrf(request, csrfOptions, corsOptions)` from `@xtandard/kit/server`
+returns the `403` response, or `null` when the request passes.
 
 ## Viewer tokens
 

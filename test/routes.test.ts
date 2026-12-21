@@ -627,6 +627,82 @@ describe("cors", () => {
   });
 });
 
+describe("csrf (on by default, from @xtandard/kit/server)", () => {
+  // A cross-site HTML form or `fetch(…, { mode: "no-cors" })` can send a text/plain body with a JSON
+  // payload and the victim's cookies; the API parses it as JSON, so the check must stop it.
+  const formPost = (headers: Record<string, string> = {}) =>
+    new Request("https://admin.test/api/tenants/acme/links", {
+      method: "POST",
+      headers: { "content-type": "text/plain", ...headers },
+      body: JSON.stringify({ url: "https://evil.example" }),
+    });
+  const linkCount = async (panel: ReturnType<typeof setup>["panel"]) =>
+    (await panel.core.listLinks("acme")).total;
+
+  test("blocks a cross-site form-style POST before it reaches the API", async () => {
+    const { panel } = setup();
+    const crossSite = await panel.fetch(
+      formPost({ origin: "https://evil.example", "sec-fetch-site": "cross-site" }),
+    );
+    expect(crossSite.status).toBe(403);
+    expect(await crossSite.json()).toMatchObject({ code: "CSRF" });
+    // A browser that sends Origin but no Sec-Fetch-Site (older Safari): judged by Origin.
+    expect((await panel.fetch(formPost({ origin: "https://evil.example" }))).status).toBe(403);
+    // Basic credentials are attached by the browser on its own, so they do not bypass the check.
+    const basic = formPost({ origin: "https://evil.example", authorization: "Basic YTpi" });
+    expect((await panel.fetch(basic)).status).toBe(403);
+    expect(await linkCount(panel)).toBe(0);
+  });
+
+  test("passes same-origin, own-host, JSON, bearer and non-browser requests", async () => {
+    const { panel } = setup();
+    const statuses = [
+      await panel.fetch(
+        formPost({ "sec-fetch-site": "same-origin", origin: "https://admin.test" }),
+      ),
+      await panel.fetch(formPost({ origin: "https://admin.test" })),
+      await panel.fetch(formPost()), // server-to-server: no Origin, no Sec-Fetch-Site
+      await panel.fetch(
+        new Request("https://admin.test/api/tenants/acme/links", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://evil.example" },
+          body: JSON.stringify({ url: "https://a.example" }),
+        }),
+      ),
+    ].map((r) => r.status);
+    expect(statuses).toEqual([201, 201, 201, 201]);
+    // A bearer token is never attached by the browser on its own: the CSRF check lets it through
+    // (here the anonymous default auth then accepts it).
+    const bearer = formPost({ origin: "https://evil.example", authorization: "Bearer lk_123" });
+    expect((await panel.fetch(bearer)).status).not.toBe(403);
+  });
+
+  test("trusts csrf.allowedOrigins and the origins allowed by cors", async () => {
+    const listed = setup({ csrf: { allowedOrigins: ["https://app.acme.com"] } }).panel;
+    expect((await listed.fetch(formPost({ origin: "https://app.acme.com" }))).status).toBe(201);
+    expect((await listed.fetch(formPost({ origin: "https://evil.example" }))).status).toBe(403);
+    const predicate = setup({ csrf: { allowedOrigins: (o) => o.endsWith(".acme.com") } }).panel;
+    expect((await predicate.fetch(formPost({ origin: "https://x.acme.com" }))).status).toBe(201);
+    const cors = setup({ cors: { origin: "https://app.acme.com", credentials: true } }).panel;
+    expect((await cors.fetch(formPost({ origin: "https://app.acme.com" }))).status).toBe(201);
+  });
+
+  test("the X-Xtandard-Csrf header (sent by the UI client) marks a POST as preflighted", async () => {
+    const { panel } = setup();
+    const res = await panel.fetch(
+      formPost({ origin: "https://evil.example", "x-xtandard-csrf": "1" }),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  test("csrf: false and { enabled: false } turn it off", async () => {
+    for (const csrf of [false, { enabled: false }] as const) {
+      const { panel } = setup({ csrf });
+      expect((await panel.fetch(formPost({ origin: "https://evil.example" }))).status).toBe(201);
+    }
+  });
+});
+
 describe("panel (from @xtandard/kit/server)", () => {
   test("a wrong method on an API route is 405 with Allow", async () => {
     const { call } = setup();

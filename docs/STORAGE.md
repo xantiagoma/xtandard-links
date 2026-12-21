@@ -190,6 +190,30 @@ into a NO PAD collation with `keyCollation` (`"utf8mb4_0900_bin"` on MySQL 8.0+,
 `drizzle-kit` diff. `pgLinksTable` keeps a plain `text` key for the same reason; `keyCollation: "C"`
 opts new tables into bytewise, index-usable prefixes.
 
+**Row-level security and other runners: `run`.** By default every operation runs on `db`. Pass
+`run` to route each operation (`getItem`, `setItem`, `compareAndSwap`, …) through your own
+runner: a transaction that sets the tenant first for Postgres RLS, a read-replica router, a retry
+wrapper. Every statement of one operation runs on the `db` your runner hands to `fn`; `db` itself is
+then read only to detect the dialect.
+
+```ts
+import { sql } from "drizzle-orm";
+
+const storage = createDrizzleStorage({
+  db,
+  table: linksKv,
+  run: (fn) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.tenant', ${currentTenant()}, true)`); // SET LOCAL
+      return fn(tx);
+    }),
+});
+```
+
+links keys start with `lnk/t/{tenant}/` for tenant-scoped records, so an RLS policy can match
+them by prefix ([Key layout](#key-layout)); records shared across tenants (domains, the slug index)
+live outside that prefix and need their own policy.
+
 ## Key layout
 
 Root `lnk`, slash-delimited; every variable segment is `encodeURIComponent`-encoded so nested slugs
