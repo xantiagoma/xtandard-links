@@ -20,22 +20,23 @@ OpenAPI 3.1 document at `GET /api/openapi.json` (also `panel.openapi()`).
 - **Dates** are ISO-8601 strings (UTC).
 - **Errors** are `{ error: string, code?: string, action?: string, errors?: { path, message }[] }`:
 
-| Status | `code`              | When                                                                               |
-| ------ | ------------------- | ---------------------------------------------------------------------------------- |
-| 400    | `VALIDATION`        | Invalid input; `errors[]` lists `{ path, message }` (e.g. `link.url`)              |
-| 400    | `BAD_REQUEST`       | Malformed JSON, a non-object body, a bad query parameter                           |
-| 400    | `BAD_CSV`           | Unparseable CSV (unterminated quote)                                               |
-| 400    | `UNSUPPORTED_QUERY` | The analytics sink cannot answer the query (KV rollups: one filter, see below)     |
-| 401    | —                   | Not authenticated (body/headers from the provider's `challenge()` when it has one) |
-| 401    | `VIEWER_TOKEN`      | Invalid, tampered or expired viewer token                                          |
-| 403    | —                   | Authorization or viewer scope denied; `action` names the action                    |
-| 403    | `READONLY`          | The panel is readonly and the action mutates                                       |
-| 4xx    | `HOOK_DENIED`       | A `before` hook vetoed (`HookDeniedError`, status from the hook, default 403)      |
-| 404    | `NOT_FOUND`         | Unknown tenant / domain / link (also plain `404` for unknown routes)               |
-| 405    | —                   | Known path, wrong method                                                           |
-| 409    | `CONFLICT`          | Slug or external id taken, hostname registered, domain still has links             |
-| 500    | —                   | Unexpected error (including a throwing auth provider)                              |
-| 501    | `NOT_CONFIGURED`    | Viewer tokens not enabled / the analytics sink has no raw events                   |
+| Status | `code`              | When                                                                                      |
+| ------ | ------------------- | ----------------------------------------------------------------------------------------- |
+| 400    | `VALIDATION`        | Invalid input; `errors[]` lists `{ path, message }` (e.g. `link.url`)                     |
+| 400    | `BAD_REQUEST`       | Malformed JSON, a non-object body, a bad query parameter                                  |
+| 400    | `BAD_CSV`           | Unparseable CSV (unterminated quote)                                                      |
+| 400    | `UNSUPPORTED_QUERY` | The analytics sink cannot answer the query (KV rollups: one filter, see below)            |
+| 401    | —                   | Not authenticated (body/headers from the provider's `challenge()` when it has one)        |
+| 401    | `VIEWER_TOKEN`      | Invalid, tampered or expired viewer token                                                 |
+| 403    | —                   | Authorization or viewer scope denied; `action` names the action                           |
+| 403    | `READONLY`          | The panel is readonly and the action mutates                                              |
+| 403    | `CSRF`              | A cross-site form-style `POST` from an untrusted origin ([Auth](AUTH.md#csrf-protection)) |
+| 4xx    | `HOOK_DENIED`       | A `before` hook vetoed (`HookDeniedError`, status from the hook, default 403)             |
+| 404    | `NOT_FOUND`         | Unknown tenant / domain / link (also plain `404` for unknown routes)                      |
+| 405    | —                   | Known path, wrong method                                                                  |
+| 409    | `CONFLICT`          | Slug or external id taken, hostname registered, domain still has links                    |
+| 500    | —                   | Unexpected error (including a throwing auth provider)                                     |
+| 501    | `NOT_CONFIGURED`    | Viewer tokens not enabled / the analytics sink has no raw events                          |
 
 ## Meta (public)
 

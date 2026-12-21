@@ -273,6 +273,8 @@ ClickHouse) over KV rollups when clicks are written from many short-lived isolat
 
 - [ ] The panel has `auth` and `authorization` (never `AUTH_MODE=none` on a reachable host), and its
       first path segment does not collide with slugs on shared hosts ([Adapters](ADAPTERS.md)).
+- [ ] CSRF protection left on (the default); other origins that post forms to the panel with
+      cookies are listed in `csrf.allowedOrigins` or `cors` ([Auth](AUTH.md#csrf-protection)).
 - [ ] A storage with compare-and-swap when more than one process writes.
 - [ ] `privacy.salt` (`VISITOR_SALT` for the standalone server) set to the same secret on every
       redirect instance.

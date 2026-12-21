@@ -55,6 +55,27 @@ describe("createDrizzleStorage (links)", () => {
     const storage = createDrizzleStorage({ db: {}, table: pgLinksTable("kv"), dialect: "pg" });
     expect(isWatchable(storage)).toBe(false);
   });
+
+  test("`run` routes every operation through the caller's runner (RLS transactions)", async () => {
+    const pg = new PGlite();
+    await pg.exec(`CREATE TABLE links_kv (key text PRIMARY KEY, value jsonb NOT NULL)`);
+    const db = drizzle(pg);
+    let runs = 0;
+    const storage = createDrizzleStorage({
+      db,
+      table: pgLinksTable("links_kv"),
+      run: (fn) =>
+        db.transaction(async (tx) => {
+          runs++;
+          await tx.execute("select set_config('app.tenant', 'acme', true)");
+          return fn(tx);
+        }),
+    });
+    await storage.setItem("lnk/t/acme/meta", { key: "acme" });
+    expect(await storage.getItem("lnk/t/acme/meta")).toEqual({ key: "acme" });
+    expect(runs).toBe(2);
+    await pg.close();
+  });
 });
 
 describe("table factories — shape", () => {

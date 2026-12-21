@@ -10,7 +10,8 @@ Two handlers, every framework (ADR 0004). Each adapter exports:
   routes. `.handler` is the underlying redirect handler (`core`, `resolver`, `close()`).
 
 `linksPanel` takes `LinksPanelOptions` (`storage` or `core`, `analytics`, `defaultDomain`,
-`basePath`, `auth`, `authorization`, `portal`, `readonly`, `title`, `logoUrl`, `hooks`, `cors`, …).
+`basePath`, `auth`, `authorization`, `portal`, `readonly`, `title`, `logoUrl`, `hooks`, `cors`,
+`csrf`, …).
 `linksRedirect` takes `RedirectHandlerOptions` (`core` or `storage`, `basePath`, `privacy`,
 `conversions`, `geo`, …) **or a prebuilt redirect handler**. Share one core between the two:
 `linksRedirect({ core: panel.core })`.

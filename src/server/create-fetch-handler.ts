@@ -16,6 +16,7 @@ import {
   requireOneOf,
   resolveUiDir,
   type CorsOptions,
+  type CsrfOptions,
 } from "@xtandard/kit/server";
 import type { AnalyticsSink } from "../analytics/contract.ts";
 import type { AuthProvider } from "../auth/contract.ts";
@@ -34,6 +35,14 @@ import { createApiHandler, type ApiContext, type LinksPortalOptions } from "./ro
  * `headers` and `maxAge`.
  */
 export type LinksCorsOptions = CorsOptions;
+
+/**
+ * The panel's CSRF check: `enabled` (default `true`) and `allowedOrigins` (a
+ * list of origins such as `"https://app.acme.com"`, or a predicate) trusted to
+ * send form-style requests with cookies. Origins allowed by `cors` are trusted
+ * too.
+ */
+export type LinksCsrfOptions = CsrfOptions;
 
 /** Options for the panel handler (shared by every framework adapter). */
 export interface LinksPanelOptions {
@@ -90,6 +99,16 @@ export interface LinksPanelOptions {
    * regardless of the host framework. See {@link LinksCorsOptions}.
    */
   cors?: LinksCorsOptions;
+  /**
+   * CSRF protection, on by default. A cross-site request a browser can send
+   * without a CORS preflight (a form post, a bodyless or `text/plain` `POST`)
+   * gets `403 { code: "CSRF" }` unless it carries a bearer token, its
+   * `Sec-Fetch-Site` is `same-origin`, or its `Origin` is the panel's own host,
+   * in `allowedOrigins` or allowed by `cors`. JSON requests, `PUT`/`PATCH`/`DELETE`,
+   * bearer tokens (API keys, viewer tokens) and server-to-server calls pass.
+   * `false` turns it off. See {@link LinksCsrfOptions}.
+   */
+  csrf?: LinksCsrfOptions | false;
 }
 
 /** Return shape of {@link createFetchHandler}. */
@@ -167,6 +186,7 @@ export function createFetchHandler(options: LinksPanelOptions): CreateFetchHandl
     uiDir: options.uiDir ?? resolveUiDir(import.meta.url),
     ...(options.logoUrl !== undefined ? { logoUrl: options.logoUrl } : {}),
     ...(options.cors ? { cors: options.cors } : {}),
+    ...(options.csrf !== undefined ? { csrf: options.csrf } : {}),
     // The links API answers `/healthcheck` itself, with `{ status, version }`.
     healthcheck: false,
     api: (request, path) => api!(request, path),
